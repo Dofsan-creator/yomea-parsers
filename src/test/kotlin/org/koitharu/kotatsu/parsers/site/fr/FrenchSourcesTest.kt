@@ -1,0 +1,206 @@
+package org.koitharu.kotatsu.parsers.site.fr
+
+import kotlinx.coroutines.runBlocking
+import okhttp3.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import org.koitharu.kotatsu.parsers.MangaLoaderContextMock
+import org.koitharu.kotatsu.parsers.core.ParsersBundleImpl
+import org.koitharu.kotatsu.parsers.exception.ParseException
+import org.koitharu.kotatsu.parsers.model.*
+import org.koitharu.kotatsu.parsers.site.madara.fr.MangasOrigines
+import org.koitharu.kotatsu.parsers.util.generateUid
+import java.util.concurrent.TimeUnit
+
+class FrenchSourcesTest {
+
+	private val domains = mapOf(
+		"MANGA_SCANTRAD" to "manga-scantrad.com",
+		"MANGASORIGINES" to "mangaskai.com",
+		"RIMUSCANS" to "rimucomics.com",
+		"LELSCANVF" to "www.lelscanfr.com",
+		"EPSILONSCAN" to "epsilonscan.to",
+		"EPSILONSOFT" to "epsilonsoft.to",
+	)
+
+	@Test
+	fun preservedRegistryNames() {
+		for ((id, domain) in domains) {
+			val source = requireNotNull(ParsersBundleImpl.findSource(id))
+			assertEquals(domain, ParsersBundleImpl.newParser(source, MangaLoaderContextMock).domain)
+			if (id.startsWith("EPSILON")) assertTrue(source.isBroken)
+		}
+	}
+
+	private fun context(allowComics: Boolean = false, html: (String) -> String) = PepperCarrotFrTest.Context(
+		OkHttpClient.Builder().addInterceptor { chain ->
+			val request = chain.request()
+			check(allowComics || !request.url.encodedPath.startsWith("/api/"))
+			Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+				.body(html(request.url.encodedPath).toResponseBody("text/html; charset=utf-8".toMediaType())).build()
+		}.build(),
+	)
+
+	@Test
+	fun originesBackupsStillFindTheirSeriesAndChapters() = runBlocking<Unit> {
+		val parser = MangasOrigines(context { path ->
+			when (path) {
+				"/catalogue/" -> """<div><a class=cv><img src="/i/c.webp"></a><a class=ti href="/manga/test/">Test</a></div>"""
+				"/manga/test/" -> """<h1>Test</h1><span class="compte">3 chapitres</span>
+					<a href="/manga/test/chapitre-2/"></a><a href="/manga/test/chapitre-1/"></a>
+					<a href="/manga/test/chapitre-1/"></a><a href="/manga/test/chapitre-3/" class="locked"></a>"""
+				"/manga/test/chapitre-1/" -> """<img src="/i/cover.jpg"><img alt="Planche 1" src="/i/a.jpg">
+					<img alt="Planche 2" src="data:image/gif;base64,abc" data-u="https://mangaskai.com/i/b.webp">"""
+				else -> error(path)
+			}
+		})
+		val book = parser.getList(0, SortOrder.UPDATED, MangaListFilter(query = "test")).single()
+		assertEquals(parser.generateUid("/oeuvre/test/"), book.id)
+		assertEquals("https://mangaskai.com/i/c.webp", book.coverUrl)
+		val details = parser.getDetails(book.copy(url = "/oeuvre/test/"))
+		assertTrue(details.description.orEmpty().contains("2 des 3"))
+		val chapters = requireNotNull(details.chapters)
+		assertEquals(listOf(1f, 2f), chapters.map { it.number })
+		assertEquals(parser.generateUid("/oeuvre/test/chapitre-1/"), chapters.first().id)
+		val old = chapters.first().copy(url = "/oeuvre/test/chapitre-1/?style=list")
+		assertEquals(listOf("a.jpg", "b.webp"), parser.getPages(old).map { it.url.substringAfterLast('/') })
+	}
+
+	@Test
+	fun missingOrReservedPageCannotCompleteAChapter() {
+		for (img in listOf("""<img alt="Planche 2" src="/i/b.jpg">""", """<img alt="Planche 1" src="/api/b.jpg">""")) {
+			val parser = MangasOrigines(context { img })
+			val chapter = MangaChapter(1, null, 1f, 0, "/manga/test/chapitre-1/", null, 0, null, parser.source)
+			assertThrows(ParseException::class.java) { runBlocking { parser.getPages(chapter) } }
+		}
+	}
+
+	@Test
+	fun mangaScantradReadsPublishedImageAttributeWithoutChangingTheQuery() = runBlocking<Unit> {
+		val ctx = context {
+			"""<div class="main-col-inner"><div class="reading-content">
+				<div class="page-break no-gaps"><img src="data:," data-mst-reader-src="https://stockage.manga-scantrad.com/a.jpg?x=1&amp;y=2"></div>
+				<div class="page-break"><img src="/b.png"></div></div></div>"""
+		}
+		val parser = ParsersBundleImpl.newParser(requireNotNull(ParsersBundleImpl.findSource("MANGA_SCANTRAD")), ctx)
+		val chapter = MangaChapter(1, null, 1f, 0, "/manga/test/1/", null, 0, null, parser.source)
+		val pages = parser.getPages(chapter)
+		assertEquals(listOf("https://stockage.manga-scantrad.com/a.jpg?x=1&y=2",
+			"https://manga-scantrad.com/b.png"), pages.map { it.url })
+		assertEquals(parser.generateUid("/a.jpg"), pages.first().id)
+	}
+
+	@Test
+	fun pizzaReaderKeepsTheFirstAndLastPageAndSkipsUnavailableChapters() = runBlocking<Unit> {
+		val ctx = context(allowComics = true) { path ->
+			when (path) {
+				"/api/comics" -> """{"comics":[{"url":"/comics/test","title":"Test","author":null,
+					"adult":0,"rating":8.5,"alt_titles":["One","Two"],"status":null,"description":null}]}"""
+				"/api/comics/test" -> """{"comic":{"genres":[],"chapters":[{"url":"/read/test/2","licensed":1},
+					{"url":"/read/test/1","full_title":"One"},{"url":"/read/test/0","hidden":1}]}}"""
+				"/api/read/test/1" -> """{"chapter":{"pages":["https://example.org/a.jpg","https://example.org/b.jpg"]}}"""
+				else -> error(path)
+			}
+		}
+		for (id in listOf("FMTEAM", "HNISCANTRAD")) {
+			val parser = ParsersBundleImpl.newParser(requireNotNull(ParsersBundleImpl.findSource(id)), ctx)
+			val book = parser.getList(0, SortOrder.ALPHABETICAL, MangaListFilter()).single()
+			assertEquals(parser.generateUid("/api/comics/test"), book.id)
+			assertEquals(setOf("One","Two"), book.altTitles)
+			assertNull(book.description)
+			val chapter = requireNotNull(parser.getDetails(book).chapters).single()
+			assertEquals(listOf("a.jpg","b.jpg"), parser.getPages(chapter).map { it.url.substringAfterLast('/') })
+		}
+	}
+
+	@Test
+	fun scantradUnionSearchDoesNotIncludeChapterText() = runBlocking<Unit> {
+		val parser = ScantradUnion(context {
+			"""<div id="dernierschapitres"><div class="colonne">
+				<a class="index-top4-a" href="/manga/test/"></a>
+				<div class="carteinfos"><a href="/manga/test/">Test</a><a href="/read/test/43">Ch. 43</a></div>
+			</div></div>"""
+		})
+		assertEquals("Test", parser.getList(0, SortOrder.UPDATED, MangaListFilter()).single().title)
+	}
+
+	@Test
+	fun lelScanUsesCardTitleWithoutChangingTheId() = runBlocking<Unit> {
+		val href = "https://www.lelscanfr.com/manga/test"
+		val parser = org.koitharu.kotatsu.parsers.site.fuzzydoodle.fr.LelScanVf(context {
+			"""<div id="card-real"><a href="$href"><h3>Test</h3><h3>Test</h3></a></div>"""
+		})
+		val book = parser.getList(0, SortOrder.NEWEST, MangaListFilter()).single()
+		assertEquals("Test", book.title)
+		assertEquals(parser.generateUid(href), book.id)
+	}
+
+	@Test
+	fun rimuUsesPublicLinksAndOmitsLockedChapters() = runBlocking<Unit> {
+		val parser = RimuScans(context { path ->
+			when (path) {
+				"/" -> """<a href="/manga/test">Test</a><a href="/manga/test">Test</a>"""
+				"/manga/test" -> """<script type="application/ld+json">{"@type":"ItemList","itemListElement":[
+					{"url":"/read/test/1"},{"url":"/read/test/2"}]}</script>
+					<script>self.__next_f.push([1,"{\"chapters\":[{\"number\":2,\"type\":\"PREMIUM\"}]}"])</script>"""
+				"/read/test/1" -> """<img src="/uploads/mangas/test/chapters/1/01.webp">
+					<script>self.__next_f.push([1,"{\"images\":[{\"order\":2,\"url\":\"/uploads/mangas/test/chapters/1/02.webp\"},{\"order\":1,\"url\":\"/uploads/mangas/test/chapters/1/01.webp\"}]}"])</script>"""
+				else -> error(path)
+			}
+		})
+		val book = parser.getList(0, SortOrder.UPDATED, MangaListFilter(query = "TEST")).single()
+		val chapter = requireNotNull(parser.getDetails(book).chapters).single()
+		assertEquals(1f, chapter.number)
+		val pages = parser.getPages(chapter)
+		assertEquals(2, pages.size)
+		assertTrue(pages.first().url.contains("01.webp"))
+		assertTrue(pages.last().url.contains("02.webp"))
+		val partial = RimuScans(context { """<img src="/uploads/mangas/test/chapters/1/01.webp">""" })
+		assertThrows(ParseException::class.java) { runBlocking { partial.getPages(chapter) } }
+	}
+
+	@Test
+	fun frenchAuditRegistry() {
+		val ids = requireNotNull(javaClass.getResourceAsStream("/audit-fr.txt")).bufferedReader().use { it.readLines() }
+		assertEquals(108, ids.distinct().size)
+		for (id in ids) {
+			val source = requireNotNull(ParsersBundleImpl.findSource(id)) { id }
+			assertEquals(id, source.name)
+			assertTrue(ParsersBundleImpl.newParser(source, MangaLoaderContextMock).domain.isNotBlank(), id)
+		}
+	}
+
+	@Test
+	@EnabledIfEnvironmentVariable(named = "YOMEA_LIVE_METADATA", matches = "1")
+	fun publicCataloguesOnly() = runBlocking<Unit> {
+		val context = PepperCarrotFrTest.Context(OkHttpClient.Builder()
+			.connectTimeout(20, TimeUnit.SECONDS).readTimeout(35, TimeUnit.SECONDS)
+			.followRedirects(false).addInterceptor { chain ->
+				val url = chain.request().url
+				check(url.isHttps && url.host in domains.values && !url.encodedPath.startsWith("/api/"))
+				chain.proceed(chain.request())
+			}.build())
+		val errors = mutableListOf<String>()
+		for (name in domains.keys.take(4)) {
+			val parser = ParsersBundleImpl.newParser(requireNotNull(ParsersBundleImpl.findSource(name)), context)
+			try {
+				val order = parser.availableSortOrders.first()
+				val catalog = parser.getList(0, order, MangaListFilter())
+				val book = catalog.first { it.title.isNotBlank() }
+				println("$name catalogue ${catalog.size}")
+				val results = parser.getList(0, order, MangaListFilter(query = book.title))
+				println("$name search ${results.size}, same id ${results.any { it.id == book.id }}")
+				check(results.any { it.id == book.id })
+				val chapters = requireNotNull(parser.getDetails(book).chapters)
+				println("$name chapters ${chapters.size}")
+				check(chapters.isNotEmpty())
+			} catch (e: Exception) {
+				errors += "$name ${e.javaClass.simpleName} ${e.message?.take(150)}"
+			}
+		}
+		assertTrue(errors.isEmpty(), errors.joinToString("\n"))
+	}
+}
