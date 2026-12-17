@@ -1,0 +1,149 @@
+name: Yomea parsers release candidate
+
+on:
+  push:
+    branches: ['chatgpt/ci']
+    paths:
+      - '.github/workflows/parsers-candidate.yml'
+      - 'src/**'
+      - 'build.gradle.kts'
+      - 'buildSrc/**'
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: 'Sign bundle (main only; no automatic publication)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yomea-parsers-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Build and verify independent DEX bundle without any private key
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --install 'platforms;android-37.0' 'build-tools;35.0.0'
+          chmod +x gradlew
+          mkdir -p .github
+          version="$(git log -1 --format=%ct)"
+          revision="$(git rev-parse --short=10 HEAD)"
+          api=2
+          grep -q 'const val VERSION: Int = 2$' src/contract/kotlin/org/koitharu/kotatsu/parsers/ParsersBundle.kt
+          ./gradlew parsersBundleZip checkParsersBundle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process "-PparsersVersion=$version" "-PparsersRevision=$revision"
+          file="parsers-v$api-$version.zip"
+          test -f "build/parsersBundle/out/$file"
+          mkdir -p candidate
+          cp "build/parsersBundle/out/$file" candidate/
+          printf '%s\n' "$api" > candidate/api.txt
+          printf '%s\n' "$version" > candidate/version.txt
+          printf '%s\n' "$revision" > candidate/revision.txt
+          git rev-parse HEAD > candidate/source-revision.txt
+          (cd candidate && sha256sum "$file" > sha256.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yomea-parsers-unsigned
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 14
+
+  sign:
+    if: github.event_name == 'workflow_dispatch' && inputs.sign && github.ref == 'refs/heads/main' && github.repository == 'Dofsan-creator/yomea-parsers'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: yomea-parsers-signing
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: yomea-parsers-unsigned
+          path: candidate
+      - name: Verify and sign manifest with isolated release key
+        env:
+          PRIVATE_KEY: ${{ secrets.YOMEA_PARSERS_SIGNING_KEY }}
+          PUBLIC_KEY: ${{ vars.YOMEA_PARSERS_PUBLIC_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd candidate
+          sha256sum -c sha256.txt
+          python3 - <<'PY'
+          import base64, hashlib, json, os, pathlib, re, shutil, subprocess, tempfile, zipfile
+          here = pathlib.Path(".")
+          api = int((here / "api.txt").read_text().strip())
+          version = int((here / "version.txt").read_text().strip())
+          revision = (here / "revision.txt").read_text().strip()
+          source = (here / "source-revision.txt").read_text().strip()
+          assert api == 2 and version > 0
+          assert re.fullmatch(r"[0-9a-f]{40}", source) and source.startswith(revision)
+          assert re.fullmatch(r"[0-9a-f]{10,40}", revision)
+          assert source == os.environ["GITHUB_SHA"]
+          archive = here / f"parsers-v{api}-{version}.zip"
+          limit = 64 * 1024 * 1024
+          def sha(data):
+              return hashlib.sha256(data).hexdigest()
+          assert 0 < archive.stat().st_size <= limit
+          dex = []
+          with zipfile.ZipFile(archive) as z:
+              entries = z.infolist()
+              assert 1 <= len(entries) <= 16
+              assert len({e.filename for e in entries}) == len(entries)
+              for entry in sorted(entries, key=lambda e: e.filename):
+                  assert re.fullmatch(r"classes[0-9]{0,2}\.dex", entry.filename)
+                  assert 0 < entry.file_size <= limit
+                  data = z.read(entry)
+                  assert data.startswith(b"dex\n")
+                  dex.append({"name": entry.filename, "size": len(data), "sha256": sha(data)})
+          payload = json.dumps({
+              "format": 1, "api": api, "version": version, "revision": revision,
+              "minSdk": 26, "file": archive.name, "size": archive.stat().st_size,
+              "sha256": sha(archive.read_bytes()), "dex": dex,
+          }, separators=(",", ":")).encode()
+          expected = base64.b64decode(os.environ["PUBLIC_KEY"].strip(), validate=True)
+          with tempfile.TemporaryDirectory() as tmp:
+              key = pathlib.Path(tmp) / "signing.pem"
+              key.write_text(os.environ["PRIVATE_KEY"])
+              key.chmod(0o600)
+              actual = subprocess.check_output(["openssl", "pkey", "-in", str(key), "-pubout", "-outform", "DER"])
+              if actual != expected:
+                  raise SystemExit("Signing key does not match the configured public key")
+              signature = subprocess.check_output(["openssl", "dgst", "-sha256", "-sign", str(key)], input=payload)
+              pub = pathlib.Path(tmp) / "public.pem"
+              pub.write_bytes(subprocess.check_output(["openssl", "pkey", "-in", str(key), "-pubout"]))
+              sig = pathlib.Path(tmp) / "signature.bin"
+              sig.write_bytes(signature)
+              subprocess.run(["openssl", "dgst", "-sha256", "-verify", str(pub), "-signature", str(sig)], input=payload, check=True)
+          output = pathlib.Path("../signed")
+          output.mkdir()
+          shutil.copy2(archive, output / archive.name)
+          manifest = {"payload": base64.b64encode(payload).decode(), "signature": base64.b64encode(signature).decode()}
+          (output / f"parsers-v{api}.json").write_text(json.dumps(manifest, separators=(",", ":")) + "\n")
+          shutil.copy2(here / "source-revision.txt", output)
+          print(f"Verified signed parser bundle: {revision}, {version}")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yomea-parsers-signed
+          path: signed/
+          if-no-files-found: error
+          retention-days: 14
