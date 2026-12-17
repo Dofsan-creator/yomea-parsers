@@ -32,3 +32,12 @@ Le rapport XML de l'exécution 50115177169 montre un échec à l'assertion du ti
 ## Lot 2 : livres libres en français
 
 Pepper&Carrot : CI 50116547412 et test live 50116547640 réussis à la révision 95b31882ee20f4f9c5e04a308c78be62a300700c. Nouveau parseur WIKISOURCE_FR, type BOOK, catalogue initial limité et local de quatre textes classiques (Perrault, La Fontaine, Maupassant). Recherche locale titre/auteur, une unité de lecture par texte ; pas de requête lors des recherches globales. API officielle https://www.mediawiki.org/wiki/API:Parsing_wikitext, attribution à l'édition, révision et conditions de réutilisation, HTML nettoyé, sans images externes. Domaines approuvés explicitement, pas de redirections suivies. Les tests réseau ne doivent porter que sur les quatre textes sélectionnés. Ce n'est pas une intégration de l'ensemble de Wikisource. Compilation et test live de ce lot à confirmer avant distribution. Ne pas modifier les domaines des autres fournisseurs sans preuve de migration et autorisation.
+
+## Signalements utilisateur du 17 décembre 2026
+
+| ID | Signalement | Analyse statique | État |
+|---|---|---|---|
+| HENTAISCANTRADVF | Modification du site | Hérite de MadaraParser, format HENTAI, aucune adaptation spécifique autre que la date | Modification non confirmée, droits et accès à vérifier |
+| SUSHISCANFR | Ne fonctionne pas | Hérite de MangaReaderParser, catalogue /catalogue, identifiant distinct de SUSHISCAN | Panne signalée, cause non reproduite, droits et accès à vérifier |
+
+Les deux identifiants restent inchangés. Aucun nouveau domaine, contournement, téléchargement de contenu ou réactivation n'a été effectué. La presse spécialisée rapporte des difficultés d'accès et des réclamations d'ayants droit sur ces services ; les sources publiques ne suffisent pas à établir une migration autorisée ni la cause de l'erreur sur l'appareil. Ne pas confondre les deux identifiants SushiScan. Le rapport french-domains.csv distingue désormais les signalements utilisateur des vérifications réseau et de l'état statique. Pour un diagnostic complémentaire, recueillir le message d'erreur exact et l'étape (catalogue, recherche, fiche, lecture) sans contenu explicite ni données personnelles. Priorité à la maintenance des fournisseurs autorisés.

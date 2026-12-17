@@ -44,12 +44,19 @@ class FrenchSourcesInventoryTest {
         val offline = PepperCarrotFrTest.Context(OkHttpClient.Builder()
             .addInterceptor { error("Network forbidden during registry audit") }.build())
         File(dir, "french-domains.csv").bufferedWriter(Charsets.UTF_8).use { out ->
-            out.appendLine("id,default_domain,configured_alternatives,domain_status,live_status")
+            out.appendLine("id,default_domain,configured_alternatives,domain_status,live_status,user_report,review_status")
             for (source in queue) {
                 val parser = bundle.newParser(source, offline)
                 val domains = parser.configKeyDomain.presetValues.toList()
                 out.appendLine(listOf(source.name, parser.domain, domains.drop(1).joinToString(";"),
-                    "NOT_VERIFIED", "NOT_TESTED").joinToString(",") { csv(it) })
+                    "NOT_VERIFIED", "NOT_TESTED",
+                    when (source.name) {
+                        "HENTAISCANTRADVF" -> "SITE_CHANGED_REPORTED"
+                        "SUSHISCANFR" -> "UNAVAILABLE_REPORTED"
+                        else -> ""
+                    },
+                    if (source.name in setOf("HENTAISCANTRADVF", "SUSHISCANFR")) "RIGHTS_AND_ACCESS_REVIEW_REQUIRED" else "PENDING"
+                ).joinToString(",") { csv(it) })
             }
         }
         File(dir, "summary.txt").writeText(buildString {
