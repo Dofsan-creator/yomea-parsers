@@ -26,7 +26,7 @@ class PepperCarrotFrTest {
 			val request = chain.request()
 			val body = when (request.url.encodedPath) {
 				"/0_sources/episodes.json" -> index
-				"/fr/webcomics/index.html" -> """<figcaption><a href="/fr/webcomic/ep02_Title.html">Épisode 2 : L'été</a> Publié le 2020-02-01.</figcaption>"""
+				"/fr/webcomics/peppercarrot.html" -> """<figcaption><a href="/fr/webcomic/ep02_Title.html">Épisode 2 : L'été</a> Publié le 2020-02-01.</figcaption>"""
 				"/fr/webcomic/ep02_Title.html" -> """<img src="/ad.jpg"><img src="${prefix}01.gif">""" +
 					if (missing) "" else """<img src="https://www.peppercarrot.com/${prefix.trimStart('/')}00.jpg">"""
 				else -> error("Unexpected request " + request.url)
@@ -43,6 +43,8 @@ class PepperCarrotFrTest {
 		val book = parser.getList(0, SortOrder.UPDATED, MangaListFilter(query = "Pepper et Carrot")).single()
 		assertTrue(parser.getList(1, SortOrder.UPDATED, MangaListFilter()).isEmpty())
 		assertTrue(parser.getList(0, SortOrder.UPDATED, MangaListFilter(query = "absent")).isEmpty())
+		assertEquals("/fr/webcomics/index.html", book.url)
+		assertEquals("https://www.peppercarrot.com/fr/webcomics/peppercarrot.html", book.publicUrl)
 		val chapters = requireNotNull(parser.getDetails(book).chapters)
 		assertEquals(listOf(1f, 2f), chapters.map { it.number })
 		assertEquals("L'été", chapters.last().title)
@@ -84,8 +86,8 @@ class PepperCarrotFrTest {
 		val book = parser.getList(0, SortOrder.UPDATED, MangaListFilter()).single()
 		assertEquals(book.id, parser.getList(0, SortOrder.UPDATED, MangaListFilter(query = "David Revoy")).single().id)
 		val chapters = requireNotNull(parser.getDetails(book).chapters)
-		assertTrue(chapters.size >= 39)
-		assertTrue(chapters.first().title.orEmpty().contains("Potion"))
+		assertTrue(chapters.size >= 39, "French chapter count: " + chapters.size)
+		assertTrue(chapters.first().title.orEmpty().contains("Potion"), "First French chapter title: " + chapters.first().title)
 		fun readImage(url: String): Long {
 			val request = Request.Builder().url(url).header("User-Agent", "Yomea/0.1.1 (French reader test)").build()
 			check(request.url.host == "www.peppercarrot.com")

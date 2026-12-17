@@ -2,7 +2,7 @@ name: Yomea Sources live (open license)
 on:
   push:
     branches: ['chatgpt/sources-audit-fr']
-    paths: ['.github/workflows/sources-live-open.yml']
+    paths: ['.github/workflows/sources-live-open.yml', 'src/main/kotlin/org/koitharu/kotatsu/parsers/site/fr/PepperCarrotFr.kt', 'src/test/kotlin/org/koitharu/kotatsu/parsers/site/fr/PepperCarrotFrTest.kt']
   workflow_dispatch:
 permissions:
   contents: read

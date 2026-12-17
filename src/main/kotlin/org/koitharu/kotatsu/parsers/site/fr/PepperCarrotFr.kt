@@ -36,7 +36,7 @@ internal class PepperCarrotFr(context: MangaLoaderContext) :
 		return listOf(
 			Manga(
 				id = generateUid(ARCHIVE), title = "Pepper&Carrot", altTitles = setOf("Pepper et Carrot"),
-				url = ARCHIVE, publicUrl = ARCHIVE.toAbsoluteUrl(domain),
+				url = ARCHIVE, publicUrl = CURRENT_ARCHIVE.toAbsoluteUrl(domain),
 				coverUrl = "/0_sources/ep01_Potion-of-Flight/low-res/fr_Pepper-and-Carrot_by-David-Revoy_E01.jpg"
 					.toAbsoluteUrl(domain),
 				rating = RATING_UNKNOWN, contentRating = ContentRating.SAFE,
@@ -52,8 +52,9 @@ internal class PepperCarrotFr(context: MangaLoaderContext) :
 		val index = webClient.httpGet(INDEX.toAbsoluteUrl(domain)).parseJsonArray()
 		// The official JSON supplies counts and languages. The French listing adds names and dates.
 		val captions = runCatchingCancellable {
-			webClient.httpGet(ARCHIVE.toAbsoluteUrl(domain)).parseHtml()
-				.select("figcaption a[href*=/fr/webcomic/]").associateBy {
+			webClient.httpGet(CURRENT_ARCHIVE.toAbsoluteUrl(domain)).parseHtml()
+				.select("a[href*=/fr/webcomic/]")
+				.filter { it.text().contains(':') && it.text().substringBefore(':').contains("Épisode", ignoreCase = true) }.associateBy {
 					it.attr("href").substringAfterLast('/').removeSuffix(".html")
 				}
 		}.getOrDefault(emptyMap())
@@ -101,7 +102,9 @@ internal class PepperCarrotFr(context: MangaLoaderContext) :
 	}
 
 	private companion object {
+		// Keep the legacy ID and saved URL stable even when the public listing moves.
 		const val ARCHIVE = "/fr/webcomics/index.html"
+		const val CURRENT_ARCHIVE = "/fr/webcomics/peppercarrot.html"
 		const val INDEX = "/0_sources/episodes.json"
 		val EPISODE = Regex("""ep(\d{2,4})_[A-Za-z0-9-]+""")
 		val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
