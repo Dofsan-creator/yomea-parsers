@@ -2,7 +2,7 @@ name: Yomea Sources live (open license)
 on:
   push:
     branches: ['chatgpt/sources-audit-fr']
-    paths: ['.github/workflows/sources-live-open.yml', 'src/main/kotlin/org/koitharu/kotatsu/parsers/site/fr/PepperCarrotFr.kt', 'src/test/kotlin/org/koitharu/kotatsu/parsers/site/fr/PepperCarrotFrTest.kt']
+    paths: ['.github/workflows/sources-live-open.yml', 'src/main/kotlin/org/koitharu/kotatsu/parsers/site/fr/WikisourceFr.kt', 'src/test/kotlin/org/koitharu/kotatsu/parsers/site/fr/WikisourceFrTest.kt', 'src/main/kotlin/org/koitharu/kotatsu/parsers/site/fr/PepperCarrotFr.kt', 'src/test/kotlin/org/koitharu/kotatsu/parsers/site/fr/PepperCarrotFrTest.kt']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,13 +22,14 @@ jobs:
       - name: Verify the openly licensed French edition
         env:
           YOMEA_LIVE_PEPPER: '1'
+          YOMEA_LIVE_WIKISOURCE: '1'
         run: |
           chmod +x gradlew
-          ./gradlew test --tests '*PepperCarrotFrTest.officialFrenchPages' --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
+          ./gradlew test --tests '*PepperCarrotFrTest.officialFrenchPages' --tests '*WikisourceFrTest.officialTexts' --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: peppercarrot-live-report
+          name: french-open-live-report
           path: build/test-results/test/
           if-no-files-found: warn
           retention-days: 14
