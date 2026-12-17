@@ -27,15 +27,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v5
+      - uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
       - name: Build and verify independent DEX bundle without any private key
@@ -61,7 +61,7 @@ jobs:
           sed -n 's/^parsersPublicKey=//p' gradle.properties > candidate/public-key.txt
           test -s candidate/public-key.txt
           (cd candidate && sha256sum "$file" > sha256.txt)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: yomea-parsers-unsigned
           path: candidate/
@@ -75,7 +75,7 @@ jobs:
     timeout-minutes: 10
     environment: yomea-parsers-signing
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: yomea-parsers-unsigned
           path: candidate
@@ -147,7 +147,7 @@ jobs:
           shutil.copy2(here / "source-revision.txt", output)
           print(f"Verified signed parser bundle: {revision}, {version}")
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: yomea-parsers-signed
           path: signed/
