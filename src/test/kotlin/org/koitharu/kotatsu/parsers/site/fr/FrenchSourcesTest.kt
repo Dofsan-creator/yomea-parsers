@@ -45,6 +45,54 @@ class FrenchSourcesTest {
 	)
 
 	@Test
+	fun mangaDexFrenchMetadataAndAttributionContract() = runBlocking<Unit> {
+		// Synthetic metadata only: no request is sent to a provider and no real chapters are fetched.
+		val mangaId = "00000000-0000-4000-8000-000000000001"
+		val chapterId = "00000000-0000-4000-8000-000000000002"
+		val externalId = "00000000-0000-4000-8000-000000000003"
+		val manga = """{"id":"$mangaId","type":"manga","attributes":{"title":{"fr":"Oeuvre de test"},"tags":[],"status":"completed","contentRating":"safe"},"relationships":[]}"""
+		val feed = """{"result":"ok","total":2,"data":[
+			{"id":"$chapterId","attributes":{"chapter":"1","volume":"1","translatedLanguage":"fr","title":"Chapitre de test","publishAt":"2026-01-01T00:00:00+00:00","externalUrl":null},
+			"relationships":[{"type":"scanlation_group","attributes":{"name":"Equipe de test"}}]},
+			{"id":"$externalId","attributes":{"externalUrl":"https://example.invalid/"},"relationships":[]}
+		]}"""
+		val requests = java.util.concurrent.atomic.AtomicInteger(0)
+		val ctx = PepperCarrotFrTest.Context(OkHttpClient.Builder().addInterceptor { chain ->
+			val request = chain.request()
+			val url = request.url
+			check(url.isHttps && url.host == "api.mangadex.org" && url.port == 443)
+			requests.incrementAndGet()
+			val body = when (url.encodedPath) {
+				"/manga" -> {
+					assertEquals(listOf("fr"), url.queryParameterValues("availableTranslatedLanguage[]"))
+					assertTrue(url.queryParameterValues("originalLanguage[]").isEmpty())
+					assertEquals(listOf("safe"), url.queryParameterValues("contentRating[]"))
+					"""{"result":"ok","data":[$manga]}"""
+				}
+				"/manga/$mangaId" -> """{"result":"ok","data":$manga}"""
+				"/manga/$mangaId/feed" -> feed
+				else -> error("Unexpected request in synthetic metadata test")
+			}
+			Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+				.body(body.toResponseBody("application/json".toMediaType())).build()
+		}.build())
+		val source = requireNotNull(ParsersBundleImpl.findSource("MANGADEX"))
+		val parser = ParsersBundleImpl.newParser(source, ctx)
+		val book = parser.getList(0, SortOrder.UPDATED, MangaListFilter(
+			locale = java.util.Locale.FRENCH, contentRating = setOf(ContentRating.SAFE),
+		)).single()
+		assertEquals("Oeuvre de test", book.title)
+		assertEquals(source, book.source)
+		assertEquals(ContentRating.SAFE, book.contentRating)
+		val details = parser.getDetails(book)
+		assertEquals(book.id, details.id)
+		val chapter = requireNotNull(details.chapters).single()
+		assertEquals(chapterId, chapter.url)
+		assertEquals("Equipe de test", chapter.scanlator)
+		assertEquals(3, requests.get())
+	}
+
+	@Test
 	fun originesBackupsStillFindTheirSeriesAndChapters() = runBlocking<Unit> {
 		val parser = MangasOrigines(context { path ->
 			when (path) {
