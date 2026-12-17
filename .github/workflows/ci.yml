@@ -38,7 +38,12 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew test --tests '*FrenchSourcesTest' --tests '*FrenchSourcesInventoryTest' --tests '*FrenchDomainAuditTest' --tests '*WikisourceFrTest' --tests '*PepperCarrotFrTest' --tests '*LireScan*UtilsTest' --tests '*ParsersBundleTest' checkParsersBundle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
+          ./gradlew test --tests '*FrenchSourcesTest' --tests '*FrenchSourcesInventoryTest' --tests '*FrenchSourcePreflightTest' --tests '*FrenchDomainAuditTest' --tests '*WikisourceFrTest' --tests '*PepperCarrotFrTest' --tests '*LireScan*UtilsTest' --tests '*ParsersBundleTest' checkParsersBundle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
+      - name: Assemble French audit evidence
+        if: always()
+        shell: bash
+        run: |
+          python3 scripts/audit_fr_report.py --reports build/reports/yomea-sources --junit build/test-results/test --revision "$GITHUB_SHA"
       - name: Preserve test reports
         if: always()
         uses: actions/upload-artifact@v6
@@ -50,4 +55,4 @@ jobs:
             build/reports/tests/test/
             build/reports/problems/
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 30

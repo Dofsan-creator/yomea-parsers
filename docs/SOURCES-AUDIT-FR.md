@@ -41,3 +41,21 @@ Pepper&Carrot : CI 50116547412 et test live 50116547640 réussis à la révision
 | SUSHISCANFR | Ne fonctionne pas | Hérite de MangaReaderParser, catalogue /catalogue, identifiant distinct de SUSHISCAN | Panne signalée, cause non reproduite, droits et accès à vérifier |
 
 Les deux identifiants restent inchangés. Aucun nouveau domaine, contournement, téléchargement de contenu ou réactivation n'a été effectué. La presse spécialisée rapporte des difficultés d'accès et des réclamations d'ayants droit sur ces services ; les sources publiques ne suffisent pas à établir une migration autorisée ni la cause de l'erreur sur l'appareil. Ne pas confondre les deux identifiants SushiScan. Le rapport french-domains.csv distingue désormais les signalements utilisateur des vérifications réseau et de l'état statique. Pour un diagnostic complémentaire, recueillir le message d'erreur exact et l'étape (catalogue, recherche, fiche, lecture) sans contenu explicite ni données personnelles. Priorité à la maintenance des fournisseurs autorisés.
+
+## Conditions de travail et gel des corrections
+
+Périmètre de cette campagne : uniquement les entrées dont la locale primaire est fr. Aucun audit ni changement des sources des autres langues. Les tests généraux de compatibilité du contrat existants restent des garde-fous, pas un audit de fournisseurs étrangers. Ne modifier aucun parseur, identifiant, domaine, APK ni bundle public durant la collecte.
+
+La CI exécute FrenchSourcePreflightTest sur tous les parseurs français avec un contexte qui interdit les requêtes réseau. Le nouveau rapport french-preflight.csv contrôle l'identité, la syntaxe des domaines configurés, les options et tris déclarés, les clés de configuration dupliquées et les indicateurs de configuration. Ces derniers décrivent le code et ne sont pas des instructions de contournement. Le script scripts/audit_fr_report.py rapproche les rapports de registre, de configuration et les XML JUnit dans french-diagnostic.csv et french-diagnostic-summary.json. Il refuse les révisions incohérentes, les doublons, les lignes étrangères et les inventaires incomplets. Une fixture réussie n'est pas une preuve de disponibilité actuelle. Un résultat live ne peut être associé à un nouveau rapport que si les deux révisions complètes correspondent ; documenter aussi le périmètre effectivement testé. Les artefacts CI sont conservés 30 jours.
+
+### Conditions des tests réels
+
+- Établir le fournisseur, les droits sur le contenu testé et les conditions d'accès automatisé. Pour les sources non vérifiées, laisser l'état en attente ; ne pas rechercher des miroirs de sites non autorisés.
+- Utiliser des tests ciblés, sans identifiants personnels ni cookies de l'utilisateur, avec délais bornés, TLS valide et arrêt sur refus, CAPTCHA, limitation ou redirection non approuvée. Ne pas relancer en boucle.
+- Confirmer tout changement d'adresse auprès du fournisseur officiel ou de son document de migration ; distinguer redirection, panne et modification de structure. Aucun changement automatique.
+- Pour chaque étape, enregistrer le statut, la date UTC, la révision, la preuve, la portée et les limites. Pour les tests sur téléphone, distinguer le bundle embarqué du bundle actif.
+- La campagne live déjà définie couvre seulement Pepper&Carrot et la sélection Wikisource. Les autres tests attendent une base d'accès autorisée. Une compilation ne valide ni la lecture réelle ni les performances sur appareil.
+
+### Intervention du propriétaire
+
+Aucune clé ni signature n'est nécessaire pour l'inventaire et les tests hors ligne. Si nécessaire, fournir seulement un signalement technique selon docs/FR-DEVICE-REPORT.md, ou une autorisation de test/documentation officielle déjà obtenue auprès d'un fournisseur. Ne transmettre ni identifiants, cookies, jetons, ni clés privées. Pas de VPN destiné à contourner une restriction. La signature, l'installation d'une candidate et la publication viendront seulement après l'audit et l'accord explicite du propriétaire.
