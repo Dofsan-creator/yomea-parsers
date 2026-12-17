@@ -58,6 +58,8 @@ jobs:
           printf '%s\n' "$version" > candidate/version.txt
           printf '%s\n' "$revision" > candidate/revision.txt
           git rev-parse HEAD > candidate/source-revision.txt
+          sed -n 's/^parsersPublicKey=//p' gradle.properties > candidate/public-key.txt
+          test -s candidate/public-key.txt
           (cd candidate && sha256sum "$file" > sha256.txt)
       - uses: actions/upload-artifact@v4
         with:
@@ -119,7 +121,11 @@ jobs:
               "minSdk": 26, "file": archive.name, "size": archive.stat().st_size,
               "sha256": sha(archive.read_bytes()), "dex": dex,
           }, separators=(",", ":")).encode()
-          expected = base64.b64decode(os.environ["PUBLIC_KEY"].strip(), validate=True)
+          committed_key = (here / "public-key.txt").read_text().strip()
+          configured_key = os.environ["PUBLIC_KEY"].strip()
+          if configured_key and configured_key != committed_key:
+              raise SystemExit("Configured public key differs from committed trust anchor")
+          expected = base64.b64decode(committed_key, validate=True)
           with tempfile.TemporaryDirectory() as tmp:
               key = pathlib.Path(tmp) / "signing.pem"
               key.write_text(os.environ["PRIVATE_KEY"])
