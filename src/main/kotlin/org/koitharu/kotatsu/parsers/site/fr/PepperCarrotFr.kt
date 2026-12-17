@@ -18,7 +18,7 @@ internal class PepperCarrotFr(context: MangaLoaderContext) :
 
 	override val configKeyDomain = ConfigKey.Domain("www.peppercarrot.com")
 	override val availableSortOrders = setOf(SortOrder.UPDATED)
-	override val filterCapabilities = MangaListFilterCapabilities(isSearchSupported = true)
+	override val filterCapabilities = MangaListFilterCapabilities(isSearchSupported = true, isAuthorSearchSupported = true)
 
 	private val genres = setOf(
 		MangaTag(key = "fantasy", title = "Fantasy", source = source),
@@ -29,6 +29,9 @@ internal class PepperCarrotFr(context: MangaLoaderContext) :
 
 	override suspend fun getList(order: SortOrder, filter: MangaListFilter): List<Manga> {
 		// A single series. Do not contact the server on every global search.
+		if (filter.types.isNotEmpty() && ContentType.COMICS !in filter.types) return emptyList()
+		val author = filter.author.orEmpty().filter { it.isLetterOrDigit() }.lowercase(Locale.ROOT)
+		if (author !in "davidrevoy") return emptyList()
 		val query = filter.query.orEmpty().filter { it.isLetterOrDigit() }.lowercase()
 		if (query !in "peppercarrot" && query !in "pepperandcarrot" && query !in "pepperetcarrot" &&
 			query !in "davidrevoy") return emptyList()

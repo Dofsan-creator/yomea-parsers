@@ -56,6 +56,22 @@ class PepperCarrotFrTest {
 	}
 
 	@Test
+	fun catalogueRespectsContentTypeAndAuthorWithoutNetwork() = runBlocking<Unit> {
+		val client = OkHttpClient.Builder().addInterceptor {
+			error("Catalogue filtering must not contact the server")
+		}.build()
+		val parser = PepperCarrotFr(Context(client))
+		val book = parser.getList(0, SortOrder.UPDATED, MangaListFilter()).single()
+		assertTrue(parser.filterCapabilities.isAuthorSearchSupported)
+		assertEquals(book.id, parser.getList(0, SortOrder.UPDATED,
+			MangaListFilter(author = "DAVID REVOY", types = setOf(ContentType.COMICS))).single().id)
+		assertTrue(parser.getList(0, SortOrder.UPDATED,
+			MangaListFilter(author = "autre auteur")).isEmpty())
+		assertTrue(parser.getList(0, SortOrder.UPDATED,
+			MangaListFilter(types = setOf(ContentType.BOOK))).isEmpty())
+	}
+
+	@Test
 	fun incompleteEpisodeCannotBeSaved() {
 		val parser = fixture(missing = true)
 		assertThrows(org.koitharu.kotatsu.parsers.exception.ParseException::class.java) {

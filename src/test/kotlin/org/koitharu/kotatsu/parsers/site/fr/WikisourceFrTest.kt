@@ -51,6 +51,18 @@ class WikisourceFrTest {
         assertTrue(doc.select("a").any { it.attr("href").contains("oldid=123") })
     }
 
+    @Test fun catalogueFilteringIsLocalAndRespectsContentType() = runBlocking<Unit> {
+        val parser = WikisourceFr(PepperCarrotFrTest.Context(client { error("Catalogue filtering must be local") }))
+        assertEquals(4, parser.getList(0, SortOrder.ALPHABETICAL,
+            MangaListFilter(types = setOf(ContentType.BOOK))).size)
+        assertTrue(parser.getList(0, SortOrder.ALPHABETICAL,
+            MangaListFilter(types = setOf(ContentType.COMICS))).isEmpty())
+        assertTrue(parser.getList(0, SortOrder.ALPHABETICAL,
+            MangaListFilter(author = "auteur absent")).isEmpty())
+        assertEquals(1, parser.getList(0, SortOrder.ALPHABETICAL,
+            MangaListFilter(query = "CHAT BOTTE", author = "PERRAULT")).size)
+    }
+
     @Test fun apiErrorDoesNotBecomeAnEmptyBook() {
         val parser = WikisourceFr(PepperCarrotFrTest.Context(client { """{"error":{"code":"maxlag"}}""" }))
         assertThrows(IOException::class.java) {
