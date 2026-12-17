@@ -25,6 +25,48 @@ class FrenchSourcesInventoryTest {
         }
     }
 
+    /**
+     * Snapshot of the reviewed French catalogue. A deliberate addition or a reviewed
+     * activation/retirement must update this contract, rather than silently changing
+     * what Yomea will consider a working French source.
+     */
+    @Test
+    fun reviewedFrenchCatalogueKeepsLanguageAndAvailability() {
+        val bundle = ParsersBundleImpl
+        fun readIds(path: String): Set<String> {
+            val ids = requireNotNull(javaClass.getResourceAsStream(path))
+                .bufferedReader().useLines { lines -> lines.map { it.trim() }.filter { it.isNotEmpty() }.toList() }
+            assertEquals(ids.size, ids.distinct().size, path)
+            return ids.toSet()
+        }
+        val expectedFrench = readIds("/audit-fr.txt") + setOf("PEPPER_CARROT_FR", "WIKISOURCE_FR")
+        val retired = readIds("/audit-fr-retired.txt")
+        val waitingForReview = setOf(
+            "ANIMESAMA", "BLUESOLO", "SCANMANGA", "JAPSCANSFR",
+            "POSEIDONSCANS", "REVOLUTIONSCANTRAD", "LIRESCAN",
+            "BENTOMANGA", "LEGACY_SCANS", "LINEWEBTOONS_FR",
+            "ASTRALMANGA", "EPSILONSOFT", "NINEMANGA_FR", "EPSILONSCAN",
+        )
+        assertEquals(110, expectedFrench.size)
+        assertEquals(64, retired.size)
+        assertEquals(14, waitingForReview.size)
+        assertTrue(retired.intersect(waitingForReview).isEmpty())
+        assertTrue(expectedFrench.containsAll(retired + waitingForReview))
+
+        val french = bundle.sources.filter { it.locale.lowercase(Locale.ROOT).split('-', '_').first() == "fr" }
+        assertEquals(expectedFrench, french.map { it.name }.toSet(), "French registry changed")
+        val expectedBlocked = retired + waitingForReview
+        assertEquals(expectedBlocked, french.filter { it.isBroken }.map { it.name }.toSet(),
+            "French source eligibility changed without an audit decision")
+        val expectedWorking = expectedFrench - expectedBlocked
+        assertEquals(32, expectedWorking.size)
+        assertEquals(expectedWorking, french.filterNot { it.isBroken }.map { it.name }.toSet())
+        // Catalogue language is registry metadata, not the locale used to parse dates.
+        for (id in listOf("LELMANGA", "SCANVF", "JAPSCANSFR", "SCANMANGA")) {
+            assertEquals("fr", requireNotNull(bundle.findSource(id)).locale, id)
+        }
+    }
+
     @Test
     fun exportRegistryAndFrenchAuditQueue() {
         val bundle = ParsersBundleImpl
