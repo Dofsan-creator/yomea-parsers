@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew test --tests '*FrenchSourcesTest' --tests '*FrenchSourcesInventoryTest' --tests '*PepperCarrotFrTest' --tests '*LireScan*UtilsTest' --tests '*ParsersBundleTest' checkParsersBundle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
+          ./gradlew test --tests '*FrenchSourcesTest' --tests '*FrenchSourcesInventoryTest' --tests '*FrenchDomainAuditTest' --tests '*PepperCarrotFrTest' --tests '*LireScan*UtilsTest' --tests '*ParsersBundleTest' checkParsersBundle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
       - name: Preserve test reports
         if: always()
         uses: actions/upload-artifact@v6

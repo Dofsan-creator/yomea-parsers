@@ -1,6 +1,7 @@
 package org.koitharu.kotatsu.parsers.site.fr
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.koitharu.kotatsu.parsers.core.ParsersBundleImpl
@@ -39,6 +40,18 @@ class FrenchSourcesInventoryTest {
         }
         writeInventory("registry.csv", all)
         writeInventory("french-audit.csv", queue)
+        // Never contact a provider just to list its configured host.
+        val offline = PepperCarrotFrTest.Context(OkHttpClient.Builder()
+            .addInterceptor { error("Network forbidden during registry audit") }.build())
+        File(dir, "french-domains.csv").bufferedWriter(Charsets.UTF_8).use { out ->
+            out.appendLine("id,default_domain,configured_alternatives,domain_status,live_status")
+            for (source in queue) {
+                val parser = bundle.newParser(source, offline)
+                val domains = parser.configKeyDomain.presetValues.toList()
+                out.appendLine(listOf(source.name, parser.domain, domains.drop(1).joinToString(";"),
+                    "NOT_VERIFIED", "NOT_TESTED").joinToString(",") { csv(it) })
+            }
+        }
         File(dir, "summary.txt").writeText(buildString {
             appendLine("revision=${bundle.revision}")
             appendLine("api=${bundle.apiVersion}")

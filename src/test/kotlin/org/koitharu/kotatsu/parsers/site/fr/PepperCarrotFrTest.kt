@@ -70,6 +70,15 @@ class PepperCarrotFrTest {
 		val client = OkHttpClient.Builder()
 			.connectTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
 			.readTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
+			.followRedirects(false)
+			.followSslRedirects(false)
+			.addInterceptor { chain ->
+				val url = chain.request().url
+				check(url.isHttps && url.host == "www.peppercarrot.com" && url.port == 443) {
+					"Unreviewed destination; stop the live test"
+				}
+				chain.proceed(chain.request())
+			}
 			.build()
 		val parser = PepperCarrotFr(Context(client))
 		val book = parser.getList(0, SortOrder.UPDATED, MangaListFilter()).single()

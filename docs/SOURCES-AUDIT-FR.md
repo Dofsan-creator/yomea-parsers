@@ -17,3 +17,11 @@ Ordre : catalogue, recherche lorsqu'elle est prise en charge, fiche, chapitres a
 ## Distribution
 
 Contrat API 2 inchangé. Ne pas réutiliser un numéro de bundle publié, ni supprimer les identifiants historiques. Une candidate non signée ne remplace jamais un bundle public. Signature avec la clé Yomea existante, vérification sur appareil, validation explicite puis ZIP à nom unique avant manifeste. Conserver le précédent ZIP. Voir docs/YOMEA-DISTRIBUTION.md.
+
+## Contrôle des changements de domaine
+
+Le rapport french-domains.csv liste les domaines effectivement configurés dans le registre et leurs variantes déjà déclarées. Aucun balayage réseau de tous les domaines ni changement automatique. Une variante configurée n'est pas une preuve de migration. Distinguer même hôte, variante officielle www/mobile, redirection temporaire, redirection permanente à vérifier, accès refusé (403/451), limitation (429), indisponibilité (5xx), absence (404/410), problème DNS/TLS. Un nouveau domaine ne devient une destination approuvée qu'après confirmation indépendante du fournisseur, contrôle de droits et vérification HTTPS. Conserver l'identifiant de source et comparer les anciens liens et identifiants d'œuvres/chapitres dans des fixtures synthétiques.
+
+Constat documentaire du 17 décembre 2026 : WEBTOON (https://www.webtoons.com/fr/ et https://m.webtoons.com/fr/), MANGA Plus (https://mangaplus.shueisha.co.jp/web_pages/1150/) et Pepper&Carrot (https://www.peppercarrot.com/fr/) restent présents sur les domaines officiels connus. Ceci n'est pas une validation du parseur. LINEWEBTOONS_FR reste marqué broken ; ne pas le réactiver ni remplacer par un autre service sur la seule base d'une page d'accueil. Aucun nouveau domaine fournisseur n'a été approuvé par cette étape.
+
+Test réel limité au webcomic sous CC BY 4.0 Pepper&Carrot : workflow Sources live (open license), sans cookies, sans redirections automatiques, arrêt si l'hôte HTTPS diffère. Les autres tests live restent non exécutés tant que l'accès et les droits ne sont pas établis.

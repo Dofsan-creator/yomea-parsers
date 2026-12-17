@@ -1,0 +1,34 @@
+name: Yomea Sources live (open license)
+on:
+  push:
+    branches: ['chatgpt/sources-audit-fr']
+    paths: ['.github/workflows/sources-live-open.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pepper:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Verify the openly licensed French edition
+        env:
+          YOMEA_LIVE_PEPPER: '1'
+        run: |
+          chmod +x gradlew
+          ./gradlew test --tests '*PepperCarrotFrTest.officialFrenchPages' --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: peppercarrot-live-report
+          path: build/test-results/test/
+          if-no-files-found: warn
+          retention-days: 14
