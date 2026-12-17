@@ -1,5 +1,6 @@
 package org.koitharu.kotatsu.parsers.site.all
 
+import org.koitharu.kotatsu.parsers.Broken
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONArray
 import org.json.JSONObject
@@ -454,6 +455,7 @@ internal abstract class WeebDexParser(
         "es"
     )
 
+    @Broken("Unavailable in French source audit")
     @MangaSourceParser("WEEBDEX_FR", "WeebDex (Français)", "fr")
     class French(context: MangaLoaderContext) : WeebDexParser(
         context,

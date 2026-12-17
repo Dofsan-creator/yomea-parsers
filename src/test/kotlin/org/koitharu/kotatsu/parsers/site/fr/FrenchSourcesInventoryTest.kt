@@ -11,6 +11,21 @@ import java.util.Locale
 /** Offline inventory from the generated registry, not a count of Kotlin files or live checks. */
 class FrenchSourcesInventoryTest {
     @Test
+    fun retiredFrenchSourcesAreHiddenAndKeepTheirHistoricalIds() {
+        val bundle = ParsersBundleImpl
+        val retired = requireNotNull(javaClass.getResourceAsStream("/audit-fr-retired.txt"))
+            .bufferedReader().useLines { lines -> lines.map { it.trim() }.filter { it.isNotEmpty() }.toList() }
+        assertEquals(64, retired.size)
+        assertEquals(retired.size, retired.distinct().size)
+        for (id in retired) {
+            val source = requireNotNull(bundle.findSource(id)) { "Historical source lost: $id" }
+            assertEquals("fr", source.locale, id)
+            assertTrue(source.isBroken, "Retired source must not appear in the working catalogue: $id")
+            assertTrue(bundle.sources.contains(source), "Historical source must stay in the registry: $id")
+        }
+    }
+
+    @Test
     fun exportRegistryAndFrenchAuditQueue() {
         val bundle = ParsersBundleImpl
         val historical = requireNotNull(javaClass.getResourceAsStream("/audit-fr.txt"))

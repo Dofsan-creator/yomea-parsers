@@ -1,5 +1,6 @@
 package org.koitharu.kotatsu.parsers.site.fr
 
+import org.koitharu.kotatsu.parsers.Broken
 import kotlinx.coroutines.*
 import okhttp3.Headers
 import okhttp3.HttpUrl
@@ -21,6 +22,7 @@ import org.koitharu.kotatsu.parsers.util.json.mapJSON
 import java.text.SimpleDateFormat
 import java.util.*
 
+@Broken("Unavailable in French source audit")
 @MangaSourceParser("MANGAMANA", "MangaMana", "fr")
 internal class MangaMana(context: MangaLoaderContext) :
 	PagedMangaParser(context, MangaParserSource.MANGAMANA, 25) {
