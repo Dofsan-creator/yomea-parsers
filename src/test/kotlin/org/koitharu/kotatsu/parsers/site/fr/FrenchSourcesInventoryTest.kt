@@ -1,0 +1,58 @@
+package org.koitharu.kotatsu.parsers.site.fr
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.koitharu.kotatsu.parsers.core.ParsersBundleImpl
+import java.io.File
+import java.util.Locale
+
+/** Offline inventory from the generated registry, not a count of Kotlin files or live checks. */
+class FrenchSourcesInventoryTest {
+    @Test
+    fun exportRegistryAndFrenchAuditQueue() {
+        val bundle = ParsersBundleImpl
+        val historical = requireNotNull(javaClass.getResourceAsStream("/audit-fr.txt"))
+            .bufferedReader().useLines { lines -> lines.map { it.trim() }.filter { it.isNotEmpty() }.toSet() }
+        val all = bundle.sources.sortedBy { it.name }
+        assertEquals(all.size, all.map { it.name }.distinct().size)
+        assertTrue(historical.all { bundle.findSource(it) != null }, "Historical identifiers must survive")
+        fun isFrench(locale: String): Boolean = locale.lowercase(Locale.ROOT).split('-', '_').first() == "fr"
+        val french = all.filter { isFrench(it.locale) }
+        val queue = all.filter { isFrench(it.locale) || it.name in historical }
+        assertTrue(french.isNotEmpty())
+        val dir = File("build/reports/yomea-sources")
+        check(dir.isDirectory || dir.mkdirs())
+        fun csv(value: String): String {
+            val safe = if (value.firstOrNull() in listOf('=', '+', '-', '@', '\t', '\r')) "'" + value else value
+            return "\"" + safe.replace("\"", "\"\"") + "\""
+        }
+        fun writeInventory(file: String, sources: List<org.koitharu.kotatsu.parsers.model.ParserMangaSource>) {
+            File(dir, file).bufferedWriter(Charsets.UTF_8).use { out ->
+                out.appendLine("id,title,locale,content_type,registry_broken,historical_fr,live_status")
+                for (source in sources) {
+                    out.appendLine(listOf(source.name, source.title, source.locale, source.contentType.name,
+                        source.isBroken.toString(), (source.name in historical).toString(), "NOT_TESTED")
+                        .joinToString(",") { csv(it) })
+                }
+            }
+        }
+        writeInventory("registry.csv", all)
+        writeInventory("french-audit.csv", queue)
+        File(dir, "summary.txt").writeText(buildString {
+            appendLine("revision=${bundle.revision}")
+            appendLine("api=${bundle.apiVersion}")
+            appendLine("total=${all.size}")
+            appendLine("registry_broken=${all.count { it.isBroken }}")
+            appendLine("french_locale=${french.size}")
+            appendLine("french_audit_queue=${queue.size}")
+            appendLine("french_registry_broken=${queue.count { it.isBroken }}")
+            appendLine("historical_fr=${historical.size}")
+            for ((type, sources) in queue.groupBy { it.contentType.name }.toSortedMap()) {
+                appendLine("french_type_${type}=${sources.size}")
+            }
+            appendLine("live_verified=0")
+        })
+        println(File(dir, "summary.txt").readText())
+    }
+}

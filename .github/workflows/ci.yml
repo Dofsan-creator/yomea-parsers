@@ -38,13 +38,14 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew test --tests '*FrenchSourcesTest' --tests '*PepperCarrotFrTest' --tests '*LireScan*UtilsTest' --tests '*ParsersBundleTest' checkParsersBundle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
+          ./gradlew test --tests '*FrenchSourcesTest' --tests '*FrenchSourcesInventoryTest' --tests '*PepperCarrotFrTest' --tests '*LireScan*UtilsTest' --tests '*ParsersBundleTest' checkParsersBundle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
       - name: Preserve test reports
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: yomea-parsers-reports
           path: |
+            build/reports/yomea-sources/
             build/test-results/test/
             build/reports/tests/test/
             build/reports/problems/
