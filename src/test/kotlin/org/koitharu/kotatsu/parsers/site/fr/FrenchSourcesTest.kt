@@ -333,8 +333,8 @@ class FrenchSourcesTest {
 			when (path) {
 				"/" -> """<a href="/manga/test">Test</a><a href="/manga/test">Test</a>"""
 				"/manga/test" -> """<script type="application/ld+json">{"@type":"ItemList","itemListElement":[
-					{"url":"/read/test/1"},{"url":"/read/test/2"}]}</script>
-					<script>self.__next_f.push([1,"{\"chapters\":[{\"number\":2,\"type\":\"PREMIUM\"}]}"])</script>"""
+					{"url":"/read/test/1"},{"url":"/read/test/2.0"},{"url":"/read/test/3"}]}</script>
+					<script>self.__next_f.push([1,"{\"chapters\":[{\"number\":2,\"type\":\"PREMIUM\"},{\"number\":2,\"status\":\"PUBLISHED\"},{\"number\":3,\"status\":\"PUBLISHED\"},{\"number\":3,\"status\":\"DRAFT\"}]}"])</script>"""
 				"/read/test/1" -> """<img src="/uploads/mangas/test/chapters/1/01.webp">
 					<script>self.__next_f.push([1,"{\"images\":[{\"order\":2,\"url\":\"/uploads/mangas/test/chapters/1/02.webp\"},{\"order\":1,\"url\":\"/uploads/mangas/test/chapters/1/01.webp\"}]}"])</script>"""
 				else -> error(path)

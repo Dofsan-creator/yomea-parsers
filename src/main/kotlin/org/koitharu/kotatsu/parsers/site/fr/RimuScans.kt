@@ -167,16 +167,17 @@ internal class RimuScans(context: MangaLoaderContext) :
 				else -> null
 			} ?: continue
 			val number = json.optDouble("number", -1.0).toFloat()
-			if (number < 0f) continue
+			if (!number.isFinite() || number < 0f) continue
 			val numberKey = formatChapterNumber(number)
 			val status = json.getStringOrNull("status")
 			if (json.optString("type").equals("PREMIUM", ignoreCase = true) ||
 				(status != null && !status.equals("PUBLISHED", ignoreCase = true))
 			) {
 				locked.add(numberKey)
+				chapters.remove(numberKey)
 				continue
 			}
-			if (numberKey in chapters) continue
+			if (numberKey in locked || numberKey in chapters) continue
 			chapters[numberKey] = buildChapter(
 				slug = slug,
 				numberKey = numberKey,
@@ -198,8 +199,10 @@ internal class RimuScans(context: MangaLoaderContext) :
 				if (!url.contains("/read/$slug/")) continue
 				val numberKey = url.substringAfterLast('/').trim()
 				val number = numberKey.toFloatOrNull() ?: continue
-				if (number < 0f || numberKey in locked || numberKey in chapters) continue
-				chapters[numberKey] = buildChapter(
+				if (!number.isFinite() || number < 0f) continue
+				val key = formatChapterNumber(number)
+				if (key in locked || key in chapters) continue
+				chapters[key] = buildChapter(
 					slug = slug,
 					numberKey = numberKey,
 					number = number,
