@@ -26,7 +26,6 @@ internal class AstralManga(context: MangaLoaderContext) :
         SortOrder.ALPHABETICAL,
         SortOrder.ALPHABETICAL_DESC,
         SortOrder.ADDED,
-        SortOrder.RATING,
     )
 
     override val filterCapabilities = MangaListFilterCapabilities(
@@ -216,7 +215,6 @@ internal class AstralManga(context: MangaLoaderContext) :
             SortOrder.ALPHABETICAL -> "title" to "asc"
             SortOrder.ALPHABETICAL_DESC -> "title" to "desc"
             SortOrder.ADDED -> "createdAt" to "desc"
-            SortOrder.RATING -> "note" to "desc"
             else -> throw IllegalArgumentException(
                 "Unsupported sort: $order"
             )
@@ -255,6 +253,7 @@ internal class AstralManga(context: MangaLoaderContext) :
         val json = webClient.httpGet(url).parseJson()
 
         return objects(json.getJSONArray("mangas"))
+            .filterNot { it.optBoolean("isPrivate") }
             .map { parseManga(it) }
             .distinctBy { it.id }
     }
@@ -294,13 +293,26 @@ internal class AstralManga(context: MangaLoaderContext) :
             "Astral Manga: manga details unavailable"
         )
 
+        if (details.optBoolean("isPrivate")) {
+            throw IOException("Astral Manga: private manga")
+        }
+
         val mangaId = details.getString("id")
+        val now = System.currentTimeMillis()
 
         val chapters = objects(
             details.getJSONArray("chapters")
         ).mapNotNull { chapter ->
 
             if (chapter.optString("mangaId") != mangaId) {
+                return@mapNotNull null
+            }
+
+            val publicationDate = parseDate(
+                chapter.optString("publishDate")
+            )
+
+            if (publicationDate > now) {
                 return@mapNotNull null
             }
 
@@ -333,9 +345,7 @@ internal class AstralManga(context: MangaLoaderContext) :
                 number = number,
                 volume = 0,
                 url = url,
-                uploadDate = parseDate(
-                    chapter.optString("publishDate")
-                ),
+                uploadDate = publicationDate,
                 source = source,
                 scanlator = null,
                 branch = null,
@@ -354,11 +364,189 @@ internal class AstralManga(context: MangaLoaderContext) :
         )
     }
 
+    internal fun validateReaderPages(
+        chapterId: String,
+        images: JSONArray,
+    ): List<MangaPage> {
+
+        if (images.length() == 0) {
+            throw IOException("Astral Manga: empty chapter")
+        }
+
+        val ids = hashSetOf<String>()
+        val positions = hashSetOf<Int>()
+
+        val pages = (0 until images.length()).map { index ->
+            val image = images.optJSONObject(index)
+                ?: throw IOException("Invalid page object")
+
+            val id = image.optString("id")
+            val position = image.optInt("orderId", -1)
+
+            if (
+                id.isBlank() ||
+                image.optString("chapterId") != chapterId ||
+                position < 0 ||
+                !ids.add(id) ||
+                !positions.add(position)
+            ) {
+                throw IOException("Invalid chapter page metadata")
+            }
+
+            val link = image.optString("link")
+
+            val uri = runCatching {
+                java.net.URI(link)
+            }.getOrNull()
+
+            if (
+                uri == null ||
+                uri.scheme != "https" ||
+                uri.host.isNullOrBlank() ||
+                uri.userInfo != null
+            ) {
+                throw IOException("Invalid HTTPS page URL")
+            }
+
+            position to MangaPage(
+                id = generateUid("$chapterId:$id"),
+                url = link,
+                preview = null,
+                source = source,
+            )
+        }.sortedBy { it.first }
+
+        if (pages.map { it.first } != pages.indices.toList()) {
+            throw IOException("Missing chapter pages")
+        }
+
+        if (pages.map { it.second.id }.distinct().size != pages.size) {
+            throw IOException("Duplicate page identifiers")
+        }
+
+        return pages.map { it.second }
+    }
+
+    internal fun parseReaderPayload(
+        chapterId: String,
+        chapterData: JSONObject,
+        mangaData: JSONObject,
+    ): List<MangaPage> {
+
+        if (chapterData.optString("id") != chapterId) {
+            throw IOException("Astral Manga: wrong chapter")
+        }
+
+        if (
+            mangaData.optString("id").isBlank() ||
+            chapterData.optString("mangaId") !=
+                mangaData.optString("id")
+        ) {
+            throw IOException("Astral Manga: wrong manga")
+        }
+
+        if (
+            mangaData.optBoolean("isPrivate") ||
+            chapterData.optBoolean("isPrivate") ||
+            chapterData.optBoolean("isLocked")
+        ) {
+            throw IOException("Astral Manga: restricted chapter")
+        }
+
+        val publicationDate = parseDate(
+            chapterData.optString("publishDate")
+        )
+
+        if (
+            publicationDate <= 0L ||
+            publicationDate > System.currentTimeMillis()
+        ) {
+            throw IOException("Astral Manga: chapter unavailable")
+        }
+
+        val images = chapterData.optJSONArray("images")
+            ?: throw IOException("Astral Manga: pages unavailable")
+
+        return validateReaderPages(chapterId, images)
+    }
+
     override suspend fun getPages(
         chapter: MangaChapter
     ): List<MangaPage> {
-        throw IOException(
-            "Astral Manga: reader not yet validated"
+
+        val url = chapter.url.toAbsoluteUrl(domain)
+        val uri = java.net.URI(url)
+
+        if (
+            uri.scheme != "https" ||
+            uri.host != domain ||
+            uri.userInfo != null
+        ) {
+            throw IOException("Astral Manga: invalid reader URL")
+        }
+
+        val segments = uri.path.trim('/').split('/')
+
+        if (
+            segments.size != 4 ||
+            segments[0] != "manga" ||
+            segments[2] != "chapter"
+        ) {
+            throw IOException("Astral Manga: invalid chapter path")
+        }
+
+        val mangaUrlId = segments[1]
+        val chapterId = segments[3]
+
+        val doc = webClient.httpGet(url).parseHtml()
+
+        return parseReaderDocument(
+            doc, mangaUrlId, chapterId
+        )
+    }
+
+    internal fun parseReaderDocument(
+        doc: Document,
+        mangaUrlId: String,
+        chapterId: String,
+    ): List<MangaPage> {
+
+        val data = flightData(doc)
+
+        fun findObjects(key: String): List<JSONObject> {
+            val pattern = Regex(
+                "\"" + Regex.escape(key) + "\"\\s*:\\s*\\{"
+            )
+
+            return pattern.findAll(data).mapNotNull { match ->
+                runCatching {
+                    JSONTokener(
+                        data.substring(match.range.last)
+                    ).nextValue() as JSONObject
+                }.getOrNull()
+            }.toList()
+        }
+
+        val chapterData = findObjects("chapter")
+            .firstOrNull {
+                it.optString("id") == chapterId
+            }
+            ?: throw IOException(
+                "Astral Manga: chapter unavailable"
+            )
+
+        val mangaData = findObjects("manga")
+            .firstOrNull {
+                it.optString("urlId") == mangaUrlId &&
+                it.optString("id") ==
+                    chapterData.optString("mangaId")
+            }
+            ?: throw IOException(
+                "Astral Manga: manga unavailable"
+            )
+
+        return parseReaderPayload(
+            chapterId, chapterData, mangaData
         )
     }
 }
