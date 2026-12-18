@@ -20,7 +20,7 @@ internal abstract class HotComicsParser(
 	source: MangaParserSource,
 	domain: String,
 	pageSize: Int = 24,
-) : PagedMangaParser(context, source, pageSize) {
+) : PagedMangaParser(context, source, pageSize, if (source == MangaParserSource.TOOMICSFR) 20 else pageSize) {
 
 	override val configKeyDomain = ConfigKey.Domain(domain)
 

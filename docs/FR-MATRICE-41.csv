@@ -35,7 +35,7 @@
 "SCANVF";"ScanVf";"MANGA";"www.scan-vf.net";"True";"OK";"HTTPS_REQUEST";"A_TESTER";"A_TESTER";"A_TESTER";"A_TESTER";"A_TESTER";"A_TESTER";""
 "SUSHISCAN";"SushiScan.Net";"MANGA";"sushiscan.net";"True";"OK";"HTTPS_REQUEST";"A_TESTER";"A_TESTER";"A_TESTER";"A_TESTER";"A_TESTER";"A_TESTER";""
 "SUSHISCANFR";"SushiScan.fr";"MANGA";"sushiscan.fr";"True";"OK";"HTTPS_REQUEST";"A_TESTER";"A_TESTER";"A_TESTER";"A_TESTER";"A_TESTER";"A_TESTER";"Erreur TLS signalee"
-"TOOMICSFR";"TooMicsFr";"MANGA";"toomics.com";"True";"OK";"HTTPS_REQUEST";"VALIDE_ECHANTILLON";"NON_IMPLEMENTEE";"VALIDE_ECHANTILLON";"A_TESTER";"A_TESTER";"A_TESTER";"168 series; 5 chapitres"
+"TOOMICSFR";"TooMicsFr";"MANGA";"toomics.com";"True";"OK";"HTTPS_REQUEST";"VALIDE_ECHANTILLON";"VALIDE_ECHANTILLON";"VALIDE_ECHANTILLON";"A_TESTER";"A_TESTER";"A_TESTER";"Catalogue 168; recherche JSON FR 4 resultats; identifiant stable sur Mon Petit Boloss; 5 chapitres; pagination a tester"
 "TOONFR";"ToonFr";"HENTAI";"toonfr.com";"True";"OK";"HTTPS_REQUEST";"A_TESTER";"A_TESTER";"A_TESTER";"A_TESTER";"A_TESTER";"A_TESTER";""
 "WEBTOONS_FR";"Webtoons French";"MANGA";"webtoons.com";"True";"OK";"HTTPS_REQUEST";"VALIDE_ECHANTILLON";"VALIDE_ECHANTILLON";"VALIDE_ECHANTILLON";"A_TESTER";"A_TESTER";"A_TESTER";"20 series; 303 chapitres"
 "WIKISOURCE_FR";"Wikisource (sélection française)";"BOOK";"fr.wikisource.org";"True";"OK";"LOCAL_CATALOGUE";"VALIDE_ECHANTILLON";"VALIDE_ECHANTILLON";"VALIDE_ECHANTILLON";"VALIDE_ECHANTILLON";"A_TESTER";"A_TESTER";"Quatre textes testes"

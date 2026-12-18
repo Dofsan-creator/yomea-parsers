@@ -20,6 +20,66 @@ import java.util.concurrent.TimeUnit
 
 class FrenchSourcesTest {
 
+    @Test
+    fun toomicsFrenchJsonSearchKeepsIdsAndFiltersResults() = runBlocking<Unit> {
+        val ctx = context { path ->
+            assertEquals("/fr/webtoon/get_search_data_v2", path)
+            """{"searchResult":{"hits":{"hits":[
+                {"_source":{
+                    "toon_idx":5162,
+                    "title":"Mon Petit Boloss",
+                    "adult_yn":"N",
+                    "icons":{"age18_yn":"N","end_yn":"Y"},
+                    "author":{"writer":"AREM"},
+                    "image":{"general_thumbnail":"https://example.org/cover.jpg"}
+                }},
+                {"_source":{
+                    "toon_idx":5162,
+                    "title":"Mon Petit Boloss",
+                    "adult_yn":"N",
+                    "icons":{"age18_yn":"N"}
+                }},
+                {"_source":{
+                    "toon_idx":42,
+                    "title":"Autre serie",
+                    "adult_yn":"N",
+                    "icons":{"age18_yn":"N"}
+                }},
+                {"_source":{
+                    "toon_idx":99,
+                    "title":"Restricted",
+                    "adult_yn":"Y",
+                    "icons":{"age18_yn":"Y"}
+                }}
+            ]}}}"""
+        }
+
+        val parser = TooMicsFr(ctx)
+
+        val results = parser.getList(
+            0, SortOrder.NEWEST,
+            MangaListFilter(query = "test")
+        )
+
+        assertEquals(2, results.size)
+        assertEquals(2, results.map { it.id }.distinct().size)
+
+        val book = results.first()
+
+        assertEquals("Mon Petit Boloss", book.title)
+        assertEquals("/webtoon/episode/toon/5162", book.url)
+        assertEquals(parser.generateUid(book.url), book.id)
+        assertEquals(
+            "https://toomics.com/fr/webtoon/episode/toon/5162",
+            book.publicUrl
+        )
+        assertEquals(setOf("AREM"), book.authors)
+        assertEquals(MangaState.FINISHED, book.state)
+        assertEquals("https://example.org/cover.jpg", book.coverUrl)
+        assertFalse(results.any { it.title == "Restricted" })
+    }
+
+
 	private val domains = mapOf(
 		"MANGAKAWAII" to "www.mangakawaii.fr",
 		"LIRESCAN" to "www.lire-manga.com",
@@ -193,13 +253,14 @@ fun mangaKawaiiPreservesAlternativeTitles() = runBlocking<Unit> {
 				"/fr/webtoon/series/42" -> """<ul><li class="normal_ep">
 					<a href="/fr/webtoon/episode/1"><span class="coin-type1"></span></a>
 				</li><li class="normal_ep"><a href="/fr/webtoon/episode/2">Autre</a></li></ul>"""
-				"/fr/webtoon/episode/1" -> """<div id="load_image_1"><img src="/images/test.jpg"></div>"""
+				"/fr/webtoon/get_search_data_v2" -> """{"searchResult":{"hits":{"hits":[]}}}"""
+                "/fr/webtoon/episode/1" -> """<div id="load_image_1"><img src="/images/test.jpg"></div>"""
 				else -> error("Unexpected route $path")
 			}
 		}
 		val parser = TooMicsFr(ctx)
 		assertEquals("toomics.com", parser.domain)
-		assertFalse(parser.filterCapabilities.isSearchSupported)
+		assertTrue(parser.filterCapabilities.isSearchSupported)
 		val book = parser.getList(0, SortOrder.NEWEST, MangaListFilter()).single()
 		assertEquals("/webtoon/series/42?view=list", book.url)
 		assertEquals(parser.generateUid(book.url), book.id)
@@ -494,4 +555,74 @@ fun mangaKawaiiPreservesAlternativeTitles() = runBlocking<Unit> {
 		}
 		assertTrue(errors.isEmpty(), errors.joinToString("\n"))
 	}
+
+    @Test
+    fun toomicsFrenchPaginationSkipsFilteredPages() = runBlocking<Unit> {
+        val requests = mutableListOf<Int>()
+
+        val ctx = PepperCarrotFrTest.Context(
+            okhttp3.OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    val request = chain.request()
+                    check(request.url.encodedPath ==
+                        "/fr/webtoon/get_search_data_v2")
+
+                    val page = requireNotNull(
+                        request.url.queryParameter("page")
+                    ).toInt()
+
+                    requests.add(page)
+
+                    val ids = when (page) {
+                        1 -> 1..20
+                        2 -> 21..40
+                        3 -> 41..45
+                        else -> IntRange.EMPTY
+                    }
+
+                    val hits = org.json.JSONArray()
+
+                    for (id in ids) {
+                        val item = org.json.JSONObject()
+                            .put("toon_idx", id)
+                            .put("title", "Serie $id")
+                            .put("adult_yn", if (page == 1) "Y" else "N")
+                            .put("icons", org.json.JSONObject()
+                                .put("age18_yn", if (page == 1) "Y" else "N"))
+
+                        hits.put(org.json.JSONObject()
+                            .put("_source", item))
+                    }
+
+                    val json = org.json.JSONObject()
+                        .put("searchResult", org.json.JSONObject()
+                            .put("hits", org.json.JSONObject()
+                                .put("hits", hits)))
+
+                    okhttp3.Response.Builder()
+                        .request(request)
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body(okhttp3.ResponseBody.create(
+                            null, json.toString()
+                        ))
+                        .build()
+                }
+                .build()
+        )
+
+        val parser = TooMicsFr(ctx)
+        val filter = MangaListFilter(query = "Serie")
+
+        val first = parser.getList(0, SortOrder.NEWEST, filter)
+        val second = parser.getList(20, SortOrder.NEWEST, filter)
+
+        assertEquals(20, first.size)
+        assertEquals(5, second.size)
+        assertEquals("Serie 21", first.first().title)
+        assertEquals("Serie 45", second.last().title)
+        assertEquals(25, (first + second).map { it.id }.distinct().size)
+        assertEquals(listOf(1, 2, 3), requests)
+    }
 }
