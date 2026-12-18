@@ -274,9 +274,9 @@ internal abstract class WebtoonsParser(
             selector
         }
         return document.select(catalogueSelector)
-            .filter { it.absUrl("href").contains("title_no=") }
+            .filter { source != MangaParserSource.WEBTOONS_FR || it.absUrl("href").contains("title_no=") }
 			.map { element -> createMangaFromElement(element, source, selectedGenreForManga) }
-            .filter { it.title.isNotBlank() }
+            .filter { source != MangaParserSource.WEBTOONS_FR || it.title.isNotBlank() }
 			// The Canvas page lays the same title out under several genre tabs,
 			// so the same entry can be matched more than once.
 			.distinctBy { it.id }

@@ -49,7 +49,7 @@ jobs:
           revision="$(git rev-parse --short=10 HEAD)"
           api=2
           grep -q 'const val VERSION: Int = 2$' src/contract/kotlin/org/koitharu/kotatsu/parsers/ParsersBundle.kt
-          ./gradlew parsersBundleZip checkParsersBundle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process "-PparsersVersion=$version" "-PparsersRevision=$revision"
+          ./gradlew test --tests '*MultilingualNonRegressionTest' --tests '*LinkResolverTest' --tests '*FrenchSourcesTest' --tests '*FrenchSourcesInventoryTest' --tests '*ParsersBundleTest' parsersBundleZip checkParsersBundle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process "-PparsersVersion=$version" "-PparsersRevision=$revision"
           file="parsers-v$api-$version.zip"
           test -f "build/parsersBundle/out/$file"
           mkdir -p candidate
