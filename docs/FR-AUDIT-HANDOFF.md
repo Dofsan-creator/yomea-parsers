@@ -98,7 +98,7 @@ Les 64 autres identifiants figurent dans `src/test/resources/audit-fr-retired.tx
 | LELMANGA, SCANVF, JAPSCANSFR, SCANMANGA | Le registre est français et le parseur utilise Locale.ENGLISH pour les dates. Les essais JVM sur exemples synthétiques confirment que les formats anglais nécessitent la locale anglaise. Vérifier le format réel avant correction ; ne pas remplacer aveuglément. |
 | MANGAMOINS | Recherche locale par titre et auteur sur les cinq entrées fixes. Le test contrôle les identifiants et les résultats sans réseau. Source suspendue, accès et lecture à valider. |
 | FURYOSOCIETY | Recherche par titre sur la liste alphabétique, distincte des mises à jour récentes. Test sur HTML simulé. Source suspendue, accès et lecture à valider. |
-| TOOMICSFR | Domaine configuré avec chemin de langue ; le résolveur partagé compare les hôtes sans ce chemin. Recherche non prise en charge. Examiner sans modifier les autres langues. |
+| TOOMICSFR | Domaine par défaut corrigé en `toomics.com`. Le préfixe `/fr` reste dans les requêtes et les liens publics. Test hors ligne du catalogue, des identifiants de fiche et de chapitre et du chemin d’image. Recherche indisponible. La source suspendue ne prend pas en charge les liens partagés. Droits et lecture à vérifier. |
 | ONISAGA_FR, SUSHISCAN | Paramètre Cloudflare spécifique déclaré actif par défaut ; ne prouve pas son fonctionnement. |
 | Sources commerciales | Confirmer les conditions de distribution, les API et les autorisations avant intégration. Ne pas répliquer de contenu sans droit. |
 

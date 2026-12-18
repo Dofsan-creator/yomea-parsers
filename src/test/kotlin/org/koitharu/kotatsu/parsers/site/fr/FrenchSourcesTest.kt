@@ -11,8 +11,10 @@ import org.koitharu.kotatsu.parsers.MangaLoaderContextMock
 import org.koitharu.kotatsu.parsers.core.ParsersBundleImpl
 import org.koitharu.kotatsu.parsers.exception.ParseException
 import org.koitharu.kotatsu.parsers.model.*
+import org.koitharu.kotatsu.parsers.site.hotcomics.fr.TooMicsFr
 import org.koitharu.kotatsu.parsers.site.madara.fr.MangasOrigines
 import org.koitharu.kotatsu.parsers.util.generateUid
+import org.koitharu.kotatsu.parsers.util.newLinkResolver
 import java.util.concurrent.TimeUnit
 
 class FrenchSourcesTest {
@@ -43,6 +45,43 @@ class FrenchSourcesTest {
 				.body(html(request.url.encodedPath).toResponseBody("text/html; charset=utf-8".toMediaType())).build()
 		}.build(),
 	)
+
+	@Test
+	fun toomicsFrenchRoutesKeepHistoricalIds() = runBlocking<Unit> {
+		val ctx = context { path ->
+			when (path) {
+				"/fr/webtoon/ranking/genre" -> """<ul><li><div class="visual">
+					<a href="/fr/webtoon/series/42?view=list"><span class="title">Exemple</span></a>
+				</div></li></ul>"""
+				"/fr/webtoon/series/42" -> """<ul><li class="normal_ep">
+					<a href="/fr/webtoon/episode/1"><span class="coin-type1"></span></a>
+				</li><li class="normal_ep"><a href="/fr/webtoon/episode/2">Autre</a></li></ul>"""
+				"/fr/webtoon/episode/1" -> """<div id="load_image_1"><img src="/images/test.jpg"></div>"""
+				else -> error("Unexpected route $path")
+			}
+		}
+		val parser = TooMicsFr(ctx)
+		assertEquals("toomics.com", parser.domain)
+		assertFalse(parser.filterCapabilities.isSearchSupported)
+		val book = parser.getList(0, SortOrder.NEWEST, MangaListFilter()).single()
+		assertEquals("/webtoon/series/42?view=list", book.url)
+		assertEquals(parser.generateUid(book.url), book.id)
+		assertEquals("https://toomics.com/fr/webtoon/series/42?view=list", book.publicUrl)
+		assertEquals(book.publicUrl, parser.getDetails(book.copy(url = "/fr" + book.url)).publicUrl)
+		assertEquals(book.publicUrl, parser.getDetails(book.copy(url = book.publicUrl)).publicUrl)
+		assertTrue(parser.getList(0, SortOrder.NEWEST, MangaListFilter(query = "absent")).isEmpty())
+		val details = parser.getDetails(book)
+		assertEquals(book.url, details.url)
+		assertEquals(book.id, details.id)
+		val chapter = requireNotNull(details.chapters).single()
+		assertEquals("/webtoon/episode/1", chapter.url)
+		assertEquals(parser.generateUid(chapter.url), chapter.id)
+		assertEquals("https://toomics.com/images/test.jpg", parser.getPageUrl(parser.getPages(chapter).single()))
+		assertTrue(parser.source.isBroken)
+		for (path in listOf("/fr/webtoon/series/42", "/es/webtoon/series/42", "/")) {
+			assertNotEquals(parser.source, ctx.newLinkResolver("https://toomics.com$path").getSource())
+		}
+	}
 
 	@Test
 	fun furyoSearchUsesAlphabeticalCatalogueAndKeepsIds() = runBlocking<Unit> {

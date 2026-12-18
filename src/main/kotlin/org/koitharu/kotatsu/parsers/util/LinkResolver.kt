@@ -58,6 +58,8 @@ public class LinkResolver internal constructor(
 		val localeHints = localeHints()
 		val matches = ArrayList<Candidate>()
 		for (s in MangaParserSource.entries) {
+			// The French preset uses the bare host shared by all TooMics editions.
+			if (s == MangaParserSource.TOOMICSFR && (s.isBroken || !link.encodedPath.startsWith("/fr/"))) continue
 			val presets = s.newRawParser(context).configKeyDomain.presetValues
 			var score = when {
 				presets.any { it.removePrefix("www.") == host } -> 4
