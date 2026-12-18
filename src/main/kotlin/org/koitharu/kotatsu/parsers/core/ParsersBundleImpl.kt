@@ -68,7 +68,6 @@ public object ParsersBundleImpl : ParsersBundle {
 		"SCANVF",
 		"SUSHISCAN",
 		"XCOMIC_FR",
-		"EPSILONSCAN",
 		"HENTAIORIGINES",
 		"HENTAIZONE",
 		"MANGAHUB",

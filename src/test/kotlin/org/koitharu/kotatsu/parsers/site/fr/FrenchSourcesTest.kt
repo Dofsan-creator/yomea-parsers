@@ -398,73 +398,85 @@ class FrenchSourcesTest {
 
 
     @Test
-    @EnabledIfEnvironmentVariable(
-        named = "YOMEA_LIVE_MANGADEX",
-        matches = "1"
-    )
-    fun mangaDexFrenchLiveCatalogue() = runBlocking<Unit> {
-        val ctx = PepperCarrotFrTest.Context(
-            okhttp3.OkHttpClient.Builder()
-                .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
-                .readTimeout(40, java.util.concurrent.TimeUnit.SECONDS)
-                .addInterceptor { chain ->
-                    val request = chain.request()
-                    val response = chain.proceed(request)
-                    println("HTTP ${response.code} ${request.url}")
-                    response
-                }
-                .build()
+    fun mangaDexRemainsMultilingual() = runBlocking<Unit> {
+
+        val source = requireNotNull(
+            ParsersBundleImpl.findSource("MANGADEX")
         )
 
-        val parser = ctx.newParserInstance(MangaParserSource.MANGADEX)
+        assertEquals("", source.locale)
+        assertFalse(source.isBroken)
+        assertTrue(source in ParsersBundleImpl.sources)
 
-        val filter = MangaListFilter(
-            locale = java.util.Locale.FRENCH,
-            contentRating = setOf(ContentRating.SAFE)
+        val locales = listOf(
+            null,
+            java.util.Locale.FRENCH,
+            java.util.Locale.ENGLISH,
+            java.util.Locale.JAPANESE
         )
 
-        val catalogue = parser.getList(
-            0, SortOrder.POPULARITY, filter
-        )
+        for (locale in locales) {
 
-        assertTrue(catalogue.isNotEmpty())
-        println("CATALOGUE FR : ${catalogue.size}")
+            val calls =
+                java.util.concurrent.atomic.AtomicInteger(0)
 
-        val book = catalogue.first()
+            val ctx = PepperCarrotFrTest.Context(
+                OkHttpClient.Builder()
+                    .addInterceptor { chain ->
 
-        kotlinx.coroutines.delay(1000)
+                        val request = chain.request()
+                        val url = request.url
 
-        val search = parser.getList(
-            0,
-            SortOrder.RELEVANCE,
-            filter.copy(query = book.title)
-        )
+                        assertEquals(
+                            "api.mangadex.org",
+                            url.host
+                        )
 
-        println("TITRE : ${book.title}")
-        println("RECHERCHE : ${search.size}")
+                        assertEquals(
+                            locale?.let {
+                                listOf(it.language)
+                            }.orEmpty(),
+                            url.queryParameterValues(
+                                "availableTranslatedLanguage[]"
+                            )
+                        )
 
-        assertTrue(
-            search.any { it.id == book.id },
-            "Identifiant introuvable dans la recherche"
-        )
+                        calls.incrementAndGet()
 
-        kotlinx.coroutines.delay(1000)
+                        Response.Builder()
+                            .request(request)
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .body(
+                                """{"result":"ok","data":[]}"""
+                                    .toResponseBody(
+                                        "application/json"
+                                            .toMediaType()
+                                    )
+                            )
+                            .build()
+                    }.build()
+            )
 
-        val details = parser.getDetails(book)
-        val chapters = details.chapters.orEmpty()
+            val parser = ParsersBundleImpl.newParser(
+                source, ctx
+            )
 
-        println("CHAPITRES : ${chapters.size}")
-        println("TITRES ALTERNATIFS : ${details.altTitles.size}")
-        println("AUTEURS : ${details.authors}")
+            assertTrue(
+                parser.getList(
+                    0,
+                    SortOrder.UPDATED,
+                    MangaListFilter(
+                        locale = locale,
+                        contentRating = setOf(ContentRating.SAFE)
+                    )
+                ).isEmpty()
+            )
 
-        assertTrue(chapters.isNotEmpty())
-        assertEquals(book.id, details.id)
-        assertEquals(
-            chapters.size,
-            chapters.map { it.id }.distinct().size
-        )
+            assertEquals(1, calls.get())
+        }
     }
-
 
     @Test
     fun toomicsFrenchJsonSearchKeepsIdsAndFiltersResults() = runBlocking<Unit> {
@@ -548,7 +560,17 @@ class FrenchSourcesTest {
 		for ((id, domain) in domains) {
 			val source = requireNotNull(ParsersBundleImpl.findSource(id))
 			assertEquals(domain, ParsersBundleImpl.newParser(source, MangaLoaderContextMock).domain)
-			if (id.startsWith("EPSILON")) assertFalse(source.isBroken)
+			when (id) {
+                "EPSILONSCAN" -> {
+                    assertTrue(source.isBroken)
+                    assertFalse(source in ParsersBundleImpl.sources)
+                }
+                "EPSILONSOFT" -> {
+                    assertFalse(source.isBroken)
+                    assertTrue(source in ParsersBundleImpl.sources)
+                    assertEquals("fr", source.locale)
+                }
+            }
 		}
 	}
 

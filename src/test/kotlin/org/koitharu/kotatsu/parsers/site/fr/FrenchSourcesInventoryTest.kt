@@ -15,7 +15,7 @@ class FrenchSourcesInventoryTest {
         val bundle = ParsersBundleImpl
         val retired = requireNotNull(javaClass.getResourceAsStream("/audit-fr-retired.txt"))
             .bufferedReader().useLines { lines -> lines.map { it.trim() }.filter { it.isNotEmpty() }.toList() }
-        assertEquals(64, retired.size)
+        assertEquals(65, retired.size)
         assertEquals(retired.size, retired.distinct().size)
         for (id in retired) {
             val source = requireNotNull(bundle.findSource(id)) { "Historical source lost: $id" }
@@ -45,8 +45,8 @@ class FrenchSourcesInventoryTest {
         val removed = retired + setOf("LINEWEBTOONS_FR", "EDSCANLATION", "BLUESOLO", "BENTOMANGA", "LEGACY_SCANS")
         val waitingForReview = expectedFrench - removed - validated
         assertEquals(110, expectedFrench.size)
-        assertEquals(64, retired.size)
-        assertEquals(39, waitingForReview.size)
+        assertEquals(65, retired.size)
+        assertEquals(38, waitingForReview.size)
         assertTrue(expectedFrench.containsAll(retired))
         assertTrue(retired.intersect(validated).isEmpty())
 
