@@ -1,6 +1,5 @@
 package org.koitharu.kotatsu.parsers.site.fuzzydoodle.fr
 
-import org.koitharu.kotatsu.parsers.Broken
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaSourceParser
 import org.koitharu.kotatsu.parsers.model.MangaParserSource
@@ -8,7 +7,6 @@ import org.koitharu.kotatsu.parsers.model.MangaState
 import org.koitharu.kotatsu.parsers.site.fuzzydoodle.FuzzyDoodleParser
 import java.util.*
 
-@Broken("FR: pending reading validation")
 @MangaSourceParser("LELSCANVF", "LelScanFr", "fr")
 internal class LelScanVf(context: MangaLoaderContext) :
 	FuzzyDoodleParser(context, MangaParserSource.LELSCANVF, "www.lelscanfr.com") {

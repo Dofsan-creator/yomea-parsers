@@ -33,10 +33,10 @@ internal class LinkResolverTest {
 	}
 
 	@Test
-	fun suspendedFrenchWebtoonsDoesNotWinSharedDomainResolution() = runTest {
+	fun frenchWebtoonsResolvesFrenchLinks() = runTest {
 		val url = "https://www.webtoons.com/fr/fantasy/example/list?title_no=123"
 		val source = requireNotNull(context.newLinkResolver(url).getSource())
-		Assertions.assertTrue(MangaParserSource.WEBTOONS_FR.isBroken)
+		Assertions.assertEquals(MangaParserSource.WEBTOONS_FR, source)
 		Assertions.assertFalse(source.isBroken)
 		Assertions.assertTrue(source.name.startsWith("WEBTOONS_"))
 	}

@@ -1,7 +1,6 @@
 package org.koitharu.kotatsu.parsers.site.madara.fr
 
 import org.jsoup.nodes.Document
-import org.koitharu.kotatsu.parsers.Broken
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaSourceParser
 import org.koitharu.kotatsu.parsers.model.ContentType
@@ -16,7 +15,6 @@ import org.koitharu.kotatsu.parsers.util.parseFailed
 import java.text.SimpleDateFormat
 import java.util.*
 
-@Broken("FR: pending reading validation")
 @MangaSourceParser("HENTAIZONE", "HentaiZone", "fr", ContentType.HENTAI)
 internal class Hentaizone(context: MangaLoaderContext) :
 	MadaraParser(context, MangaParserSource.HENTAIZONE, "hentaizone.xyz", pageSize = 10) {

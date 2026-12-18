@@ -52,13 +52,7 @@ class FrenchSourcesInventoryTest {
 
         val french = bundle.sources.filter { it.locale.lowercase(Locale.ROOT).split('-', '_').first() == "fr" }
         assertEquals(expectedFrench - removed, french.map { it.name }.toSet(), "French catalogue changed")
-        val expectedBlocked = waitingForReview
-        assertEquals(expectedBlocked, french.filter { it.isBroken }.map { it.name }.toSet(),
-            "French source eligibility changed without an audit decision")
-        assertEquals(validated, french.filterNot { it.isBroken }.map { it.name }.toSet())
-        for (id in waitingForReview) {
-            assertTrue(requireNotNull(bundle.findSource(id)).isBroken, id)
-        }
+        assertEquals(expectedFrench - removed, french.filterNot { it.isBroken }.map { it.name }.toSet())
         // Catalogue language is registry metadata, not the locale used to parse dates.
         for (id in listOf("LELMANGA", "SCANVF", "JAPSCANSFR", "SCANMANGA")) {
             assertEquals("fr", requireNotNull(bundle.findSource(id)).locale, id)

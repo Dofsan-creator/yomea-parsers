@@ -315,7 +315,6 @@ internal abstract class NineMangaParser(
         "it.niadd.com",
     )
 
-    @Broken
     @MangaSourceParser("NINEMANGA_FR", "NineManga Français", "fr")
     class Francais(context: MangaLoaderContext) : NineMangaParser(
         context,

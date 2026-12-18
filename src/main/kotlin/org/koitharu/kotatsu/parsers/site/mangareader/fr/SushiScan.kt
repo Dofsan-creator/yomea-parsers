@@ -1,13 +1,11 @@
 package org.koitharu.kotatsu.parsers.site.mangareader.fr
 
-import org.koitharu.kotatsu.parsers.Broken
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaSourceParser
 import org.koitharu.kotatsu.parsers.config.ConfigKey
 import org.koitharu.kotatsu.parsers.model.MangaParserSource
 import org.koitharu.kotatsu.parsers.site.mangareader.MangaReaderParser
 
-@Broken("FR: pending reading validation")
 @MangaSourceParser("SUSHISCAN", "SushiScan.Net", "fr")
 internal class SushiScan(context: MangaLoaderContext) :
 	MangaReaderParser(context, MangaParserSource.SUSHISCAN, "sushiscan.net", pageSize = 20, searchPageSize = 10) {

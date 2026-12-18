@@ -15,7 +15,6 @@ import org.jsoup.HttpStatusException
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
-import org.koitharu.kotatsu.parsers.Broken
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaSourceParser
 import org.koitharu.kotatsu.parsers.config.ConfigKey
@@ -1205,7 +1204,6 @@ internal abstract class OniSagaParser(
 	@MangaSourceParser("ONISAGA_EN", "OniSaga (English)", "en")
 	class English(context: MangaLoaderContext) : OniSagaParser(context, MangaParserSource.ONISAGA_EN, "en")
 
-	@Broken("FR: pending reading validation")
 	@MangaSourceParser("ONISAGA_FR", "OniSaga (Français)", "fr")
 	class French(context: MangaLoaderContext) : OniSagaParser(context, MangaParserSource.ONISAGA_FR, "fr")
 

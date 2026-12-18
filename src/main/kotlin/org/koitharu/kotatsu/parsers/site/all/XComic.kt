@@ -12,7 +12,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.nodes.Entities
 import org.jsoup.parser.Parser
-import org.koitharu.kotatsu.parsers.Broken
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaSourceParser
 import org.koitharu.kotatsu.parsers.config.ConfigKey
@@ -790,7 +789,6 @@ internal abstract class XComic(
 	@MangaSourceParser("XCOMIC_EN", "XComic (English)", "en")
 	class English(context: MangaLoaderContext) : XComic(context, MangaParserSource.XCOMIC_EN, "en")
 
-	@Broken("FR: pending reading validation")
 	@MangaSourceParser("XCOMIC_FR", "XComic (French)", "fr")
 	class French(context: MangaLoaderContext) : XComic(context, MangaParserSource.XCOMIC_FR, "fr")
 

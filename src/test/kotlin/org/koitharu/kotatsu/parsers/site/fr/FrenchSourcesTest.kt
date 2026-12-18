@@ -42,7 +42,7 @@ class FrenchSourcesTest {
 		for ((id, domain) in domains) {
 			val source = requireNotNull(ParsersBundleImpl.findSource(id))
 			assertEquals(domain, ParsersBundleImpl.newParser(source, MangaLoaderContextMock).domain)
-			if (id.startsWith("EPSILON")) assertTrue(source.isBroken)
+			if (id.startsWith("EPSILON")) assertFalse(source.isBroken)
 		}
 	}
 
@@ -137,7 +137,7 @@ class FrenchSourcesTest {
 		assertEquals(MangaState.FINISHED, parser.getDetails(book).state)
 		schedule = "FIN DE SAISON"
 		assertNull(parser.getDetails(book).state)
-		assertTrue(parser.source.isBroken)
+		assertFalse(parser.source.isBroken)
 		assertTrue(MangaParserSource.LINEWEBTOONS_FR.isBroken)
 	}
 
@@ -172,8 +172,9 @@ class FrenchSourcesTest {
 		assertEquals("/webtoon/episode/1", chapter.url)
 		assertEquals(parser.generateUid(chapter.url), chapter.id)
 		assertEquals("https://toomics.com/images/test.jpg", parser.getPageUrl(parser.getPages(chapter).single()))
-		assertTrue(parser.source.isBroken)
-		for (path in listOf("/fr/webtoon/series/42", "/es/webtoon/series/42", "/")) {
+		assertFalse(parser.source.isBroken)
+		assertEquals(parser.source, ctx.newLinkResolver("https://toomics.com/fr/webtoon/series/42").getSource())
+		for (path in listOf("/es/webtoon/series/42", "/")) {
 			assertNotEquals(parser.source, ctx.newLinkResolver("https://toomics.com$path").getSource())
 		}
 	}
@@ -201,7 +202,7 @@ class FrenchSourcesTest {
 		assertTrue(parser.getList(0, SortOrder.UPDATED, MangaListFilter(query = "absent")).isEmpty())
 		assertEquals(all.last().id, parser.getList(0, SortOrder.UPDATED, MangaListFilter()).single().id)
 		assertEquals(listOf("/mangas", "/mangas", "/mangas", "/"), routes)
-		assertTrue(parser.source.isBroken)
+		assertFalse(parser.source.isBroken)
 	}
 
 	@Test
@@ -218,7 +219,7 @@ class FrenchSourcesTest {
 		assertEquals(all[1].id, search("", "Nanao").single().id)
 		assertTrue(search("one piece", "Nanao").isEmpty())
 		assertTrue(search("introuvable").isEmpty())
-		assertTrue(parser.source.isBroken)
+		assertFalse(parser.source.isBroken)
 	}
 
 	@Test

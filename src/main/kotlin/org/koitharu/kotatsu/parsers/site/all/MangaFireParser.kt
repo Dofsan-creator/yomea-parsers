@@ -3,7 +3,6 @@ package org.koitharu.kotatsu.parsers.site.all
 import okhttp3.Interceptor
 import okhttp3.Request
 import org.jsoup.Jsoup
-import org.koitharu.kotatsu.parsers.Broken
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaParserAuthProvider
 import org.koitharu.kotatsu.parsers.MangaSourceParser
@@ -606,7 +605,6 @@ internal abstract class MangaFireParser(
     @MangaSourceParser("MANGAFIRE_ESLA", "MangaFire Spanish (Latin)", "es")
     class SpanishLatim(context: MangaLoaderContext) : MangaFireParser(context, MangaParserSource.MANGAFIRE_ESLA, "es-la")
 
-    @Broken("FR: pending reading validation")
     @MangaSourceParser("MANGAFIRE_FR", "MangaFire (French)", "fr")
     class French(context: MangaLoaderContext) : MangaFireParser(context, MangaParserSource.MANGAFIRE_FR, "fr")
 
