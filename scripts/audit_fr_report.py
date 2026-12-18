@@ -9,6 +9,7 @@ import re
 import xml.etree.ElementTree as ET
 
 FIXTURES = {
+    "FURYOSOCIETY": ("furyoSearchUsesAlphabeticalCatalogueAndKeepsIds",),
     "MANGAMOINS": ("mangaMoinsFiltersLocalTitlesAndAuthors",),
     "PEPPER_CARROT_FR": ("frenchEditionOrderCreditsAndSearch", "incompleteEpisodeCannotBeSaved"),
     "WIKISOURCE_FR": ("curatedCatalogueAndReadingContract", "apiErrorDoesNotBecomeAnEmptyBook"),

@@ -3,7 +3,6 @@ package org.koitharu.kotatsu.parsers.site.fr
 import kotlinx.coroutines.coroutineScope
 import org.jsoup.nodes.Document
 import org.koitharu.kotatsu.parsers.Broken
-import org.koitharu.kotatsu.parsers.ErrorMessages
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaSourceParser
 import org.koitharu.kotatsu.parsers.config.ConfigKey
@@ -26,8 +25,7 @@ internal class FuryoSociety(context: MangaLoaderContext) :
 
 	override val userAgentKey = ConfigKey.UserAgent(UserAgents.CHROME_DESKTOP)
 
-	override val filterCapabilities: MangaListFilterCapabilities
-		get() = MangaListFilterCapabilities()
+	override val filterCapabilities = MangaListFilterCapabilities(isSearchSupported = true)
 
 	override suspend fun getFilterOptions() = MangaListFilterOptions()
 
@@ -46,33 +44,25 @@ internal class FuryoSociety(context: MangaLoaderContext) :
 	}
 
 	override suspend fun getList(order: SortOrder, filter: MangaListFilter): List<Manga> {
-		val url = buildString {
-			append("https://")
-			append(domain)
-			when {
-				!filter.query.isNullOrEmpty() -> {
-					throw IllegalArgumentException(ErrorMessages.SEARCH_NOT_SUPPORTED)
-				}
-
-				else -> {
-					if (order == SortOrder.ALPHABETICAL) {
-						append("/mangas")
-					}
-				}
-			}
-		}
+		val query = filter.query.orEmpty().trim()
+		// The home page only lists recent updates. Search the alphabetical catalogue locally.
+		val catalogue = order == SortOrder.ALPHABETICAL || query.isNotEmpty()
+		val url = if (catalogue) "https://$domain/mangas" else "https://$domain"
 
 		val doc = webClient.httpGet(url).parseHtml()
 		return doc.select("div.fs-card-container div.grid-item-container").ifEmpty {
 			doc.select("div.container-tight.latest table tr")
-		}.map { div ->
-			val href = div.selectFirstOrThrow("a").attrAsRelativeUrl("href")
+		}.mapNotNull { div ->
+			val link = div.selectFirst("a[href]") ?: return@mapNotNull null
+			val title = (div.selectFirst("div.media-body") ?: link).text()
+			if (!title.contains(query, ignoreCase = true)) return@mapNotNull null
+			val href = link.attrAsRelativeUrl("href")
 			Manga(
 				id = generateUid(href),
 				url = href,
 				publicUrl = href.toAbsoluteUrl(div.host ?: domain),
 				coverUrl = div.selectFirst("img")?.src(),
-				title = (div.selectFirst("div.media-body") ?: div.selectFirst("a"))?.text().orEmpty(),
+				title = title,
 				altTitles = emptySet(),
 				rating = RATING_UNKNOWN,
 				tags = emptySet(),

@@ -45,6 +45,32 @@ class FrenchSourcesTest {
 	)
 
 	@Test
+	fun furyoSearchUsesAlphabeticalCatalogueAndKeepsIds() = runBlocking<Unit> {
+		val routes = mutableListOf<String>()
+		val parser = FuryoSociety(context { path ->
+			routes += path
+			when (path) {
+				"/mangas" -> """<div class="fs-card-container">
+					<div class="grid-item-container"><a href="/a">A</a><div class="media-body">Été bleu</div></div>
+					<div class="grid-item-container"><a href="/b">Hiver</a></div>
+				</div>"""
+				"/" -> """<div class="container-tight latest"><table><tr><th>Titre</th></tr>
+					<tr><td><a href="/b">Hiver</a></td></tr></table></div>"""
+				else -> error("Unexpected route $path")
+			}
+		})
+		val all = parser.getList(0, SortOrder.ALPHABETICAL, MangaListFilter())
+		assertEquals(listOf("Été bleu", "Hiver"), all.map { it.title })
+		assertTrue(parser.filterCapabilities.isSearchSupported)
+		val result = parser.getList(0, SortOrder.UPDATED, MangaListFilter(query = " ÉTÉ "))
+		assertEquals(all.first().id, result.single().id)
+		assertTrue(parser.getList(0, SortOrder.UPDATED, MangaListFilter(query = "absent")).isEmpty())
+		assertEquals(all.last().id, parser.getList(0, SortOrder.UPDATED, MangaListFilter()).single().id)
+		assertEquals(listOf("/mangas", "/mangas", "/mangas", "/"), routes)
+		assertTrue(parser.source.isBroken)
+	}
+
+	@Test
 	fun mangaMoinsFiltersLocalTitlesAndAuthors() = runBlocking<Unit> {
 		val parser = MangaMoins(context { error("Local search contacted the network") })
 		suspend fun search(query: String, author: String = "") =
