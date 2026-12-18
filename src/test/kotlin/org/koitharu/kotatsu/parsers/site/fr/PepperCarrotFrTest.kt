@@ -72,6 +72,41 @@ class PepperCarrotFrTest {
 	}
 
 	@Test
+	fun catalogueRespectsLanguageStateAndKnownRatingWithoutNetwork() = runBlocking<Unit> {
+		val client = OkHttpClient.Builder().addInterceptor {
+			error("Local catalogue filtering must not contact the server")
+		}.build()
+		val parser = PepperCarrotFr(Context(client))
+		val base = parser.getList(0, SortOrder.UPDATED, MangaListFilter()).single()
+		val matching = MangaListFilter(
+			locale = java.util.Locale.forLanguageTag("fr-CI"),
+			states = setOf(MangaState.ONGOING),
+			contentRating = setOf(ContentRating.SAFE),
+			query = "Pepper et Carrot",
+		)
+		assertEquals(base.id, parser.getList(0, SortOrder.UPDATED, matching).single().id)
+		assertEquals(base.id, parser.getList(0, SortOrder.UPDATED,
+			matching.copy(locale = java.util.Locale.ROOT)).single().id)
+		assertTrue(parser.getList(0, SortOrder.UPDATED,
+			matching.copy(locale = java.util.Locale.ENGLISH)).isEmpty())
+		assertTrue(parser.getList(0, SortOrder.UPDATED,
+			matching.copy(states = setOf(MangaState.FINISHED))).isEmpty())
+		assertTrue(parser.getList(0, SortOrder.UPDATED,
+			matching.copy(contentRating = setOf(ContentRating.SUGGESTIVE))).isEmpty())
+		val options = parser.getFilterOptions()
+		assertEquals(setOf(MangaState.ONGOING), options.availableStates)
+		assertEquals(setOf(ContentRating.SAFE), options.availableContentRating)
+		assertEquals(setOf(ContentType.COMICS), options.availableContentTypes)
+		val tags = options.availableTags
+		assertTrue(parser.filterCapabilities.isMultipleTagsSupported)
+		assertTrue(parser.filterCapabilities.isTagsExclusionSupported)
+		assertTrue(parser.filterCapabilities.isSearchWithFiltersSupported)
+		assertEquals(base.id, parser.getList(0, SortOrder.UPDATED, matching.copy(tags = tags)).single().id)
+		assertTrue(parser.getList(0, SortOrder.UPDATED,
+			matching.copy(tagsExclude = tags.take(1).toSet())).isEmpty())
+	}
+
+	@Test
 	fun incompleteEpisodeCannotBeSaved() {
 		val parser = fixture(missing = true)
 		assertThrows(org.koitharu.kotatsu.parsers.exception.ParseException::class.java) {

@@ -27,9 +27,12 @@ internal class WikisourceFr(context: MangaLoaderContext) :
     override val configKeyDomain = ConfigKey.Domain("fr.wikisource.org")
     override val availableSortOrders = setOf(SortOrder.ALPHABETICAL)
     override val filterCapabilities = MangaListFilterCapabilities(
-        isSearchSupported = true, isAuthorSearchSupported = true,
+        isSearchSupported = true, isAuthorSearchSupported = true, isSearchWithFiltersSupported = true,
     )
-    override suspend fun getFilterOptions() = MangaListFilterOptions()
+    override suspend fun getFilterOptions() = MangaListFilterOptions(
+        availableStates = setOf(MangaState.FINISHED),
+        availableContentTypes = setOf(ContentType.BOOK),
+    )
 
     private val client by lazy {
         context.httpClient.newBuilder().followRedirects(false).followSslRedirects(false).build()
@@ -63,6 +66,8 @@ internal class WikisourceFr(context: MangaLoaderContext) :
         val query = normalized(filter.query.orEmpty().trim())
         val author = normalized(filter.author.orEmpty().trim())
         if (filter.types.isNotEmpty() && ContentType.BOOK !in filter.types) return emptyList()
+        if (filter.locale?.language?.let { it.isNotEmpty() && it != sourceLocale.language } == true) return emptyList()
+        if (filter.states.isNotEmpty() && MangaState.FINISHED !in filter.states) return emptyList()
         return works.filter {
             normalized(it.title + " " + it.author).contains(query) && normalized(it.author).contains(author)
         }.sortedBy { normalized(it.title) }.map {

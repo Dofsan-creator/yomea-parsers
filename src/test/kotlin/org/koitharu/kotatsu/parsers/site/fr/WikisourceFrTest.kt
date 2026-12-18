@@ -63,6 +63,28 @@ class WikisourceFrTest {
             MangaListFilter(query = "CHAT BOTTE", author = "PERRAULT")).size)
     }
 
+    @Test fun catalogueRespectsLanguageAndFinishedStateWithoutNetwork() = runBlocking<Unit> {
+        val parser = WikisourceFr(PepperCarrotFrTest.Context(client { error("Catalogue filtering must be local") }))
+        val matching = MangaListFilter(
+            locale = java.util.Locale.forLanguageTag("fr-CI"),
+            states = setOf(MangaState.FINISHED),
+            query = "CHAT BOTTE",
+            author = "PERRAULT",
+        )
+        val book = parser.getList(0, SortOrder.ALPHABETICAL, matching).single()
+        val options = parser.getFilterOptions()
+        assertEquals(setOf(MangaState.FINISHED), options.availableStates)
+        assertEquals(setOf(ContentType.BOOK), options.availableContentTypes)
+        assertTrue(options.availableContentRating.isEmpty())
+        assertTrue(parser.filterCapabilities.isSearchWithFiltersSupported)
+        assertEquals(book.id, parser.getList(0, SortOrder.ALPHABETICAL,
+            matching.copy(locale = java.util.Locale.ROOT)).single().id)
+        assertTrue(parser.getList(0, SortOrder.ALPHABETICAL,
+            matching.copy(locale = java.util.Locale.ENGLISH)).isEmpty())
+        assertTrue(parser.getList(0, SortOrder.ALPHABETICAL,
+            matching.copy(states = setOf(MangaState.ONGOING))).isEmpty())
+    }
+
     @Test fun apiErrorDoesNotBecomeAnEmptyBook() {
         val parser = WikisourceFr(PepperCarrotFrTest.Context(client { """{"error":{"code":"maxlag"}}""" }))
         assertThrows(IOException::class.java) {
