@@ -38,7 +38,7 @@ import java.util.TimeZone
 internal class PoseidonScans(context: MangaLoaderContext) :
 	SinglePageMangaParser(context, MangaParserSource.POSEIDONSCANS) {
 
-	override val configKeyDomain = ConfigKey.Domain("poseidonscans.com")
+	override val configKeyDomain = ConfigKey.Domain("poseidon-scans.net")
 
 	override val availableSortOrders: Set<SortOrder> = EnumSet.of(
 		SortOrder.UPDATED,

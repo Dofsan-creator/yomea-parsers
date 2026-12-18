@@ -35,7 +35,7 @@ import java.util.EnumSet
 internal class AnimeSama(context: MangaLoaderContext) :
 	PagedMangaParser(context, source = MangaParserSource.ANIMESAMA, 96) {
 
-	override val configKeyDomain = ConfigKey.Domain("anime-sama.eu")
+	override val configKeyDomain = ConfigKey.Domain("anime-sama.tv")
 	private val baseUrl = "https://$domain"
 	private val cdnUrl = "$baseUrl/s2/scans/"
 

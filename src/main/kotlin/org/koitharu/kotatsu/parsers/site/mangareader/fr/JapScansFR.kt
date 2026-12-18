@@ -10,6 +10,6 @@ import java.util.Locale
 @Broken
 @MangaSourceParser("JAPSCANSFR", "JapScans.fr", "fr")
 internal class JapScansFR(context: MangaLoaderContext) :
-	MangaReaderParser(context, MangaParserSource.JAPSCANSFR, "japscans.fr", pageSize = 20, searchPageSize = 10) {
+	MangaReaderParser(context, MangaParserSource.JAPSCANSFR, "www.japscan.foo", pageSize = 20, searchPageSize = 10) {
 	override val sourceLocale: Locale = Locale.ENGLISH
 }

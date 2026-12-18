@@ -10,7 +10,7 @@ import java.util.*
 @Broken
 @MangaSourceParser("SCANMANGA", "ScanManga", "fr")
 internal class ScanManga(context: MangaLoaderContext) :
-	MmrcmsParser(context, MangaParserSource.SCANMANGA, "scan-manga.me") {
+	MmrcmsParser(context, MangaParserSource.SCANMANGA, "www.scan-manga.com") {
 	override val imgUpdated = ".jpg"
 	override val sourceLocale: Locale = Locale.ENGLISH
 }

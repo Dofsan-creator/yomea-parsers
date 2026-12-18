@@ -16,7 +16,7 @@ internal class RevolutionScantrad(context: MangaLoaderContext) :
 	MangaReaderParser(
 		context,
 		MangaParserSource.REVOLUTIONSCANTRAD,
-		"www.revolutionscantrad.com",
+		"www.manganimeden.net",
 		pageSize = 100,
 		searchPageSize = 10,
 	) {

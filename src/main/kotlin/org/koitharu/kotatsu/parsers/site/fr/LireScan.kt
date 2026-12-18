@@ -16,7 +16,7 @@ internal class LireScan(context: MangaLoaderContext) : PagedMangaParser(context,
 
 	override val availableSortOrders: Set<SortOrder> = EnumSet.of(SortOrder.UPDATED)
 
-	override val configKeyDomain = ConfigKey.Domain("lire-scan.me")
+	override val configKeyDomain = ConfigKey.Domain("www.lire-manga.com")
 
 	override val filterCapabilities: MangaListFilterCapabilities
 		get() = MangaListFilterCapabilities(

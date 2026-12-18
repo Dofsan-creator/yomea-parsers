@@ -10,6 +10,6 @@ import org.koitharu.kotatsu.parsers.site.madara.MadaraParser
 @Broken("FR: pending reading validation")
 @MangaSourceParser("HENTAISCANTRADVF", "Hentai-Scantrad", "fr", ContentType.HENTAI)
 internal class HentaiScantradVf(context: MangaLoaderContext) :
-	MadaraParser(context, MangaParserSource.HENTAISCANTRADVF, "hentai.scantrad-vf.cc") {
+	MadaraParser(context, MangaParserSource.HENTAISCANTRADVF, "hentai-scantrad.org") {
 	override val datePattern = "d MMMM, yyyy"
 }
