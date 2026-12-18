@@ -32,8 +32,56 @@ public object ParsersBundleImpl : ParsersBundle {
 	override val revision: String
 		get() = ParsersBuildInfo.REVISION
 
+	private val retainedFrench = setOf(
+		"HENTAISCANTRADVF",
+		"SUSHISCANFR",
+		"TOOMICSFR",
+		"MANGAPLUSPARSER_FR",
+		"PEPPER_CARROT_FR",
+		"WIKISOURCE_FR",
+		"WEBTOONS_FR",
+		"ANIMESAMA",
+		"LIRESCAN",
+		"SCANMANGA",
+		"ASTRALMANGA",
+		"EPSILONSOFT",
+		"JAPSCANSFR",
+		"NINEMANGA_FR",
+		"POSEIDONSCANS",
+		"REVOLUTIONSCANTRAD",
+		"FMTEAM",
+		"FURYOSOCIETY",
+		"HNISCANTRAD",
+		"LELMANGA",
+		"LELSCANVF",
+		"MANGABALL_FR",
+		"MANGAFIRE_FR",
+		"MANGAKAWAII",
+		"MANGAMOINS",
+		"MANGASORIGINES",
+		"MANGA_SCANTRAD",
+		"ONISAGA_FR",
+		"PANTHEONSCAN",
+		"RAIJINSCANS",
+		"RIMUSCANS",
+		"SCANTRADUNION",
+		"SCANVF",
+		"SUSHISCAN",
+		"XCOMIC_FR",
+		"EPSILONSCAN",
+		"HENTAIORIGINES",
+		"HENTAIZONE",
+		"MANGAHUB",
+		"SCANHENTAIMENU",
+		"TOONFR",
+	)
+
+	internal val catalogue by lazy {
+		MangaParserSource.entries.filter { it.locale != "fr" || it.name in retainedFrench }
+	}
+
 	override val sources: List<ParserMangaSource>
-		get() = MangaParserSource.entries
+		get() = catalogue
 
 	override fun findSource(name: String): ParserMangaSource? = MangaParserSource.find(name)
 

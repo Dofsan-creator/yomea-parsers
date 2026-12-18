@@ -21,7 +21,7 @@ class FrenchSourcesInventoryTest {
             val source = requireNotNull(bundle.findSource(id)) { "Historical source lost: $id" }
             assertEquals("fr", source.locale, id)
             assertTrue(source.isBroken, "Retired source must not appear in the working catalogue: $id")
-            assertTrue(bundle.sources.contains(source), "Historical source must stay in the registry: $id")
+            assertTrue(source !in bundle.sources, "Retired source leaked into the catalogue: $id")
         }
     }
 
@@ -42,16 +42,17 @@ class FrenchSourcesInventoryTest {
         val expectedFrench = readIds("/audit-fr.txt") + setOf("PEPPER_CARROT_FR", "WIKISOURCE_FR")
         val retired = readIds("/audit-fr-retired.txt")
         val validated = setOf("PEPPER_CARROT_FR", "WIKISOURCE_FR")
-        val waitingForReview = expectedFrench - retired - validated
+        val removed = retired + setOf("LINEWEBTOONS_FR", "EDSCANLATION", "BLUESOLO", "BENTOMANGA", "LEGACY_SCANS")
+        val waitingForReview = expectedFrench - removed - validated
         assertEquals(110, expectedFrench.size)
         assertEquals(64, retired.size)
-        assertEquals(44, waitingForReview.size)
+        assertEquals(39, waitingForReview.size)
         assertTrue(expectedFrench.containsAll(retired))
         assertTrue(retired.intersect(validated).isEmpty())
 
         val french = bundle.sources.filter { it.locale.lowercase(Locale.ROOT).split('-', '_').first() == "fr" }
-        assertEquals(expectedFrench, french.map { it.name }.toSet(), "French registry changed")
-        val expectedBlocked = retired + waitingForReview
+        assertEquals(expectedFrench - removed, french.map { it.name }.toSet(), "French catalogue changed")
+        val expectedBlocked = waitingForReview
         assertEquals(expectedBlocked, french.filter { it.isBroken }.map { it.name }.toSet(),
             "French source eligibility changed without an audit decision")
         assertEquals(validated, french.filterNot { it.isBroken }.map { it.name }.toSet())

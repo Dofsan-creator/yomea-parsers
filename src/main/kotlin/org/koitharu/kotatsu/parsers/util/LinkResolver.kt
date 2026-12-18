@@ -57,7 +57,7 @@ public class LinkResolver internal constructor(
 		val topDomain = link.topPrivateDomain()
 		val localeHints = localeHints()
 		val matches = ArrayList<Candidate>()
-		for (s in MangaParserSource.entries) {
+		for (s in org.koitharu.kotatsu.parsers.core.ParsersBundleImpl.catalogue) {
 			// The French preset uses the bare host shared by all TooMics editions.
 			if (s == MangaParserSource.TOOMICSFR && (s.isBroken || !link.encodedPath.startsWith("/fr/"))) continue
 			val presets = s.newRawParser(context).configKeyDomain.presetValues
