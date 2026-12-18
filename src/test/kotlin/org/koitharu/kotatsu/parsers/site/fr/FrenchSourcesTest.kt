@@ -11,6 +11,7 @@ import org.koitharu.kotatsu.parsers.MangaLoaderContextMock
 import org.koitharu.kotatsu.parsers.core.ParsersBundleImpl
 import org.koitharu.kotatsu.parsers.exception.ParseException
 import org.koitharu.kotatsu.parsers.model.*
+import org.koitharu.kotatsu.parsers.site.all.WebtoonsParser
 import org.koitharu.kotatsu.parsers.site.hotcomics.fr.TooMicsFr
 import org.koitharu.kotatsu.parsers.site.madara.fr.MangasOrigines
 import org.koitharu.kotatsu.parsers.util.generateUid
@@ -45,6 +46,37 @@ class FrenchSourcesTest {
 				.body(html(request.url.encodedPath).toResponseBody("text/html; charset=utf-8".toMediaType())).build()
 		}.build(),
 	)
+
+	@Test
+	fun webtoonsFrenchScheduleDistinguishesFridayFromFinished() = runBlocking<Unit> {
+		var schedule = "TOUS LES VENDREDIS"
+		val ctx = context(allowComics = true) { path ->
+			when (path) {
+				"/fr/ranking/popular", "/fr/search" -> """<ul class="webtoon_list"><li>
+					<a href="/fr/drama/exemple/list?title_no=42"><span class="title">Exemple</span></a>
+				</li></ul>"""
+				"/fr/drama/exemple/list" -> """<h1 class="subj">Exemple</h1><p class="day_info">$schedule</p>"""
+				"/api/v1/webtoon/42/episodes" -> """{"result":{"episodeList":[
+					{"episodeNo":1,"viewerLink":"/fr/drama/exemple/1/viewer","exposureDateMillis":1000}
+				]}}"""
+				else -> error("Unexpected route $path")
+			}
+		}
+		val parser = WebtoonsParser.French(ctx)
+		val book = parser.getList(0, SortOrder.POPULARITY, MangaListFilter()).single()
+		val search = parser.getList(0, SortOrder.POPULARITY, MangaListFilter(query = "Exemple")).single()
+		assertEquals(book.id, search.id)
+		val details = parser.getDetails(book)
+		assertEquals(book.id, details.id)
+		assertEquals(MangaState.ONGOING, details.state)
+		assertEquals(1f, requireNotNull(details.chapters).single().number)
+		schedule = "Terminé"
+		assertEquals(MangaState.FINISHED, parser.getDetails(book).state)
+		schedule = "FIN DE SAISON"
+		assertNull(parser.getDetails(book).state)
+		assertTrue(parser.source.isBroken)
+		assertTrue(MangaParserSource.LINEWEBTOONS_FR.isBroken)
+	}
 
 	@Test
 	fun toomicsFrenchRoutesKeepHistoricalIds() = runBlocking<Unit> {

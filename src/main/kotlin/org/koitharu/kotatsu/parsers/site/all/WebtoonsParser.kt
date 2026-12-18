@@ -162,11 +162,7 @@ internal abstract class WebtoonsParser(
 		val dayInfo = doc.select("#_asideDetail p.day_info").text().ifEmpty {
 			doc.select(".day_info").text()
 		}
-		val state = when {
-			dayInfo.contains("UP") || dayInfo.contains("EVERY") || dayInfo.contains("NOUVEAU") -> MangaState.ONGOING
-			dayInfo.contains("END") || dayInfo.contains("COMPLETED") || dayInfo.contains("TERMINÉ") -> MangaState.FINISHED
-			else -> null
-		}
+		val state = publicationState(dayInfo)
 
 		val type = if ("/canvas/" in detailsUrl) "canvas" else "webtoon"
 		val chapters = async { fetchEpisodes(titleNo, type) }.await()
@@ -188,6 +184,12 @@ internal abstract class WebtoonsParser(
 			chapters = chapters,
 			source = source,
 		)
+	}
+
+	protected open fun publicationState(dayInfo: String): MangaState? = when {
+		dayInfo.contains("UP") || dayInfo.contains("EVERY") || dayInfo.contains("NOUVEAU") -> MangaState.ONGOING
+		dayInfo.contains("END") || dayInfo.contains("COMPLETED") || dayInfo.contains("TERMINÉ") -> MangaState.FINISHED
+		else -> null
 	}
 
 	private fun getSortOrderParam(order: SortOrder): String {
@@ -351,7 +353,20 @@ internal abstract class WebtoonsParser(
 
 	@Broken("FR: pending reading validation")
 	@MangaSourceParser("WEBTOONS_FR", "Webtoons French", "fr", type = ContentType.MANGA)
-	class French(context: MangaLoaderContext) : WebtoonsParser(context, MangaParserSource.WEBTOONS_FR)
+	class French(context: MangaLoaderContext) : WebtoonsParser(context, MangaParserSource.WEBTOONS_FR) {
+		// Match whole labels so that VENDREDI never counts as END.
+		private val finished = Regex("""\b(TERMINÉE?|END|COMPLETED)\b""", RegexOption.IGNORE_CASE)
+		private val ongoing = Regex(
+			"""\b(UP|EVERY|NOUVEAU|NOUVEAUX|LUNDIS?|MARDIS?|MERCREDIS?|JEUDIS?|VENDREDIS?|SAMEDIS?|DIMANCHES?)\b""",
+			RegexOption.IGNORE_CASE,
+		)
+
+		override fun publicationState(dayInfo: String): MangaState? = when {
+			finished.containsMatchIn(dayInfo) -> MangaState.FINISHED
+			ongoing.containsMatchIn(dayInfo) -> MangaState.ONGOING
+			else -> null
+		}
+	}
 
 	@MangaSourceParser("WEBTOONS_TH", "Webtoons Thai", "th", type = ContentType.MANGA)
 	class Thai(context: MangaLoaderContext) : WebtoonsParser(context, MangaParserSource.WEBTOONS_TH)

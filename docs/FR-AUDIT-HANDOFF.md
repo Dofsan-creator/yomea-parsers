@@ -94,7 +94,7 @@ Les 64 autres identifiants figurent dans `src/test/resources/audit-fr-retired.tx
 | EDSCANLATION | Ancien domaine indisponible selon le mainteneur ; pas de remplacement direct établi. |
 | BENTOMANGA | Erreur Cloudflare 522 signalée ; conserver en attente et hors catalogue actif. |
 | LIRESCAN, LEGACY_SCANS | Fermeture/continuité non établie ; pas de réactivation sans preuve. |
-| WEBTOON | LINEWEBTOONS_FR est une ancienne variante bloquée du même fournisseur que WEBTOONS_FR ; pas de doublon à réactiver. Le code partagé contient un paramètre de locale littéral à examiner séparément. |
+| WEBTOON | WEBTOONS_FR reconnaît les jours français sans confondre VENDREDI et END. Test hors ligne du classement, de la recherche, de la fiche et du calendrier. Le paramètre de locale littéral appartient à l’ancienne variante LINEWEBTOONS_FR, laissée bloquée sans modification. Les deux entrées restent désactivées. |
 | LELMANGA, SCANVF, JAPSCANSFR, SCANMANGA | Le registre est français et le parseur utilise Locale.ENGLISH pour les dates. Les essais JVM sur exemples synthétiques confirment que les formats anglais nécessitent la locale anglaise. Vérifier le format réel avant correction ; ne pas remplacer aveuglément. |
 | MANGAMOINS | Recherche locale par titre et auteur sur les cinq entrées fixes. Le test contrôle les identifiants et les résultats sans réseau. Source suspendue, accès et lecture à valider. |
 | FURYOSOCIETY | Recherche par titre sur la liste alphabétique, distincte des mises à jour récentes. Test sur HTML simulé. Source suspendue, accès et lecture à valider. |
