@@ -21,6 +21,75 @@ import java.util.concurrent.TimeUnit
 class FrenchSourcesTest {
 
     @Test
+    @EnabledIfEnvironmentVariable(
+        named = "YOMEA_LIVE_MANGADEX",
+        matches = "1"
+    )
+    fun mangaDexFrenchLiveCatalogue() = runBlocking<Unit> {
+        val ctx = PepperCarrotFrTest.Context(
+            okhttp3.OkHttpClient.Builder()
+                .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(40, java.util.concurrent.TimeUnit.SECONDS)
+                .addInterceptor { chain ->
+                    val request = chain.request()
+                    val response = chain.proceed(request)
+                    println("HTTP ${response.code} ${request.url}")
+                    response
+                }
+                .build()
+        )
+
+        val parser = ctx.newParserInstance(MangaParserSource.MANGADEX)
+
+        val filter = MangaListFilter(
+            locale = java.util.Locale.FRENCH,
+            contentRating = setOf(ContentRating.SAFE)
+        )
+
+        val catalogue = parser.getList(
+            0, SortOrder.POPULARITY, filter
+        )
+
+        assertTrue(catalogue.isNotEmpty())
+        println("CATALOGUE FR : ${catalogue.size}")
+
+        val book = catalogue.first()
+
+        kotlinx.coroutines.delay(1000)
+
+        val search = parser.getList(
+            0,
+            SortOrder.RELEVANCE,
+            filter.copy(query = book.title)
+        )
+
+        println("TITRE : ${book.title}")
+        println("RECHERCHE : ${search.size}")
+
+        assertTrue(
+            search.any { it.id == book.id },
+            "Identifiant introuvable dans la recherche"
+        )
+
+        kotlinx.coroutines.delay(1000)
+
+        val details = parser.getDetails(book)
+        val chapters = details.chapters.orEmpty()
+
+        println("CHAPITRES : ${chapters.size}")
+        println("TITRES ALTERNATIFS : ${details.altTitles.size}")
+        println("AUTEURS : ${details.authors}")
+
+        assertTrue(chapters.isNotEmpty())
+        assertEquals(book.id, details.id)
+        assertEquals(
+            chapters.size,
+            chapters.map { it.id }.distinct().size
+        )
+    }
+
+
+    @Test
     fun toomicsFrenchJsonSearchKeepsIdsAndFiltersResults() = runBlocking<Unit> {
         val ctx = context { path ->
             assertEquals("/fr/webtoon/get_search_data_v2", path)

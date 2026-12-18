@@ -202,7 +202,7 @@ internal class MangaDexParser(context: MangaLoaderContext) : FlexibleMangaParser
 			SortOrder.POPULARITY_ASC -> "[followedCount]=asc"
 			SortOrder.ADDED -> "[createdAt]=desc"
 			SortOrder.ADDED_ASC -> "[createdAt]=asc"
-			SortOrder.RELEVANCE -> "&order[relevance]=desc"
+			SortOrder.RELEVANCE -> "[relevance]=desc"
 			else -> "[latestUploadedChapter]=desc"
 		}
 
@@ -336,7 +336,7 @@ internal class MangaDexParser(context: MangaLoaderContext) : FlexibleMangaParser
 			?.let {
 				"https://uploads.$domain/covers/$id/$it"
 			}
-		val authors: Set<String> = (relations["author"] ?: relations["artist"])
+		val authors: Set<String> = (relations["author"].orEmpty() + relations["artist"].orEmpty())
 			?.mapNotNullToSet {
 				it.getJSONObject("attributes")?.getStringOrNull("name")
 			}.orEmpty()
@@ -346,7 +346,7 @@ internal class MangaDexParser(context: MangaLoaderContext) : FlexibleMangaParser
 			title = requireNotNull(attrs.getJSONObject("title").selectByLocale()) {
 				"Title should not be null"
 			},
-			altTitles = setOfNotNull(attrs.optJSONArray("altTitles")?.flatten()?.selectByLocale()), // TODO
+			altTitles = extractAlternativeTitles(attrs.optJSONArray("altTitles")),
 			url = id,
 			publicUrl = "https://$domain/title/$id",
 			rating = RATING_UNKNOWN,
@@ -393,7 +393,27 @@ internal class MangaDexParser(context: MangaLoaderContext) : FlexibleMangaParser
 		return getStringOrNull(LOCALE_FALLBACK) ?: entries<String>().firstOrNull()?.value?.nullIfEmpty()
 	}
 
-	private fun JSONArray.flatten(): JSONObject {
+	private fun extractAlternativeTitles(array: JSONArray?): Set<String> {
+        val titles = LinkedHashSet<String>()
+
+        if (array != null) {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+
+                for (key in item.keys()) {
+                    val title = item.optString(key).trim()
+
+                    if (title.isNotBlank()) {
+                        titles.add(title)
+                    }
+                }
+            }
+        }
+
+        return titles
+    }
+
+private fun JSONArray.flatten(): JSONObject {
 		val result = JSONObject()
 		repeat(length()) { i ->
 			val jo = optJSONObject(i)
@@ -466,9 +486,10 @@ internal class MangaDexParser(context: MangaLoaderContext) : FlexibleMangaParser
 			"yyyy-MM-dd'T'HH:mm:ss'+00:00'",
 			Locale.ROOT,
 		)
+		dateFormat.timeZone = TimeZone.getTimeZone("UTC")
 		val chaptersBuilder = ChaptersListBuilder(list.size)
 		val branchedChapters = HashMap<String?, HashMap<Pair<Int, Float>, MangaChapter>>()
-		for (jo in list) {
+		for (jo in list.distinctBy { it.getString("id") }) {
 			val id = jo.getString("id")
 			val attrs = jo.getJSONObject("attributes")
 			if (!attrs.isNull("externalUrl")) {
