@@ -130,7 +130,8 @@ internal class ScantradUnion(context: MangaLoaderContext) :
 			altTitles = setOfNotNull(root.select(".divider2:contains(Noms associés :)").firstOrNull()?.textOrNull()),
 			state = when (root.select(".label.label-primary").getOrNull(2)?.text()) {
 				"En cours" -> MangaState.ONGOING
-				"Terminé", "Abondonné", "One Shot" -> MangaState.FINISHED
+				"Abandonné", "Abondonné" -> MangaState.ABANDONED
+				"Terminé", "One Shot" -> MangaState.FINISHED
 				else -> null
 			},
 			tags = root.select("div.project-details a[href*=tag]").mapToSet { a ->

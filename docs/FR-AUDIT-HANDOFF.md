@@ -72,6 +72,8 @@ Les 64 autres identifiants figurent dans `src/test/resources/audit-fr-retired.tx
 
 ## Preuves déjà acquises
 
+- ScantradUnion distingue les séries abandonnées des séries terminées. Le test couvre les deux orthographes du statut d’abandon et les libellés « Terminé » et « One Shot ».
+
 - MangaKawaii conserve chaque titre alternatif de la fiche. Une fixture couvre deux titres distincts. La migration signalée reste à vérifier.
 
 - 18 décembre 2026, 01 h 06 UTC, révision `c81da00` — deux essais réseau réussis en local. Pepper&Carrot a passé le contrôle de la couverture et des pages des deux premiers épisodes. Wikisource a renvoyé les quatre textes sélectionnés. Rapport local `build/reports/live-c81da00`. Aucun essai Android.

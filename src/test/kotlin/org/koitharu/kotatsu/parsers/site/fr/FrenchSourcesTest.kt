@@ -289,6 +289,23 @@ class FrenchSourcesTest {
 	}
 
 	@Test
+	fun scantradUnionDistinguishesAbandonedSeries() = runBlocking<Unit> {
+		var status = "Abandonné"
+		val parser = ScantradUnion(context { path ->
+			if (path == "/manga/test/") """<div id="main"><span class="label label-primary">A</span>
+				<span class="label label-primary">B</span><span class="label label-primary">$status</span></div>"""
+			else """<div id="dernierschapitres"><div class="colonne"><a class="index-top4-a" href="/manga/test/"></a>
+				<div class="carteinfos"><a href="/manga/test/">Test</a></div></div></div>"""
+		})
+		val book = parser.getList(0, SortOrder.UPDATED, MangaListFilter()).single()
+		for ((label, expected) in mapOf("Abandonné" to MangaState.ABANDONED, "Abondonné" to MangaState.ABANDONED,
+			"Terminé" to MangaState.FINISHED, "One Shot" to MangaState.FINISHED)) {
+			status = label
+			assertEquals(expected, parser.getDetails(book).state, label)
+		}
+	}
+
+	@Test
 	fun scantradUnionSearchDoesNotIncludeChapterText() = runBlocking<Unit> {
 		val parser = ScantradUnion(context {
 			"""<div id="dernierschapitres"><div class="colonne">

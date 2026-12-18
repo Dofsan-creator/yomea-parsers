@@ -21,7 +21,7 @@ FIXTURES = {
     "MANGA_SCANTRAD": ("mangaScantradReadsPublishedImageAttributeWithoutChangingTheQuery",),
     "FMTEAM": ("pizzaReaderKeepsTheFirstAndLastPageAndSkipsUnavailableChapters",),
     "HNISCANTRAD": ("pizzaReaderKeepsTheFirstAndLastPageAndSkipsUnavailableChapters",),
-    "SCANTRADUNION": ("scantradUnionSearchDoesNotIncludeChapterText",),
+    "SCANTRADUNION": ("scantradUnionSearchDoesNotIncludeChapterText", "scantradUnionDistinguishesAbandonedSeries"),
     "LELSCANVF": ("lelScanUsesCardTitleWithoutChangingTheId",),
     "RIMUSCANS": ("rimuUsesPublicLinksAndOmitsLockedChapters",),
 }
