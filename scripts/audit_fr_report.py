@@ -9,6 +9,7 @@ import re
 import xml.etree.ElementTree as ET
 
 FIXTURES = {
+    "LELMANGA": ("lelMangaRequiresPagesInsideTheReader",),
     "REVOLUTIONSCANTRAD": ("revolutionKeepsSavedIdsAndResolvesChaptersOnTheConfiguredHost",),
     "MANGAKAWAII": ("mangaKawaiiPreservesAlternativeTitles",),
     "WEBTOONS_FR": ("webtoonsFrenchScheduleDistinguishesFridayFromFinished",),

@@ -66,6 +66,18 @@ class FrenchSourcesTest {
 	}
 
 	@Test
+	fun lelMangaRequiresPagesInsideTheReader() = runBlocking<Unit> {
+		var images = """<img src="/a.jpg"><img src="/b.jpg">"""
+		val parser = org.koitharu.kotatsu.parsers.site.mangareader.fr.LelManga(context {
+			"""<img src="/banner.jpg"><div class="maincontent"><div id="readerarea">$images</div></div>"""
+		})
+		val chapter = MangaChapter(1, null, 1f, 0, "/test/1", null, 0, null, parser.source)
+		assertEquals(listOf("/a.jpg", "/b.jpg"), parser.getPages(chapter).map { it.url })
+		images = ""
+		assertThrows(ParseException::class.java) { runBlocking { parser.getPages(chapter) } }
+	}
+
+	@Test
 	fun revolutionKeepsSavedIdsAndResolvesChaptersOnTheConfiguredHost() = runBlocking<Unit> {
 		val ctx = context { path ->
 			when (path) {

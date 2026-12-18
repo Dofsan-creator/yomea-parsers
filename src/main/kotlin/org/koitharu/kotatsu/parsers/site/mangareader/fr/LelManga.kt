@@ -21,7 +21,7 @@ internal class LelManga(context: MangaLoaderContext) :
 		val fullUrl = chapter.url.toAbsoluteUrl(domain)
 		val doc = webClient.httpGet(fullUrl).parseHtml()
 		val root = doc.body().selectFirstOrThrow("div.maincontent").requireElementById("readerarea")
-		return root.select("img").map { img ->
+		return root.select("img").ifEmpty { root.parseFailed("No images in readerarea") }.map { img ->
 			val url = img.requireSrc().toRelativeUrl(domain)
 			MangaPage(
 				id = generateUid(url),
