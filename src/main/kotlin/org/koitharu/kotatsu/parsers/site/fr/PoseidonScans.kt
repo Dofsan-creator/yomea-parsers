@@ -38,9 +38,24 @@ internal class PoseidonScans(context: MangaLoaderContext) :
 
 	override val configKeyDomain = ConfigKey.Domain("poseidon-scans.net")
 
-	override val availableSortOrders: Set<SortOrder> = EnumSet.of(SortOrder.UPDATED)
+	override val availableSortOrders: Set<SortOrder> = EnumSet.of(
+        SortOrder.UPDATED,
+        SortOrder.ADDED,
+        SortOrder.POPULARITY,
+        SortOrder.ALPHABETICAL,
+    )
 
-	override val filterCapabilities: MangaListFilterCapabilities = MangaListFilterCapabilities(isSearchSupported = true)
+	override val filterCapabilities = MangaListFilterCapabilities(
+        isSearchSupported = true,
+        isMultipleTagsSupported = false,
+    )
+
+    private val stateKeys = mapOf(
+        MangaState.ONGOING to "en cours",
+        MangaState.FINISHED to "termin\u00e9",
+        MangaState.PAUSED to "en pause",
+        MangaState.ABANDONED to "annul\u00e9",
+    )
 
 	private val isoDateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.FRENCH).apply {
 		timeZone = TimeZone.getTimeZone("UTC")
@@ -58,23 +73,115 @@ internal class PoseidonScans(context: MangaLoaderContext) :
 		val latestChapterDate: Long,
 	)
 
-	override suspend fun getFilterOptions() =
-        MangaListFilterOptions()
+	override suspend fun getFilterOptions(): MangaListFilterOptions {
+        val doc = webClient.httpGet(
+            "https://$domain/series"
+        ).parseHtml()
+
+        val tags = linkedSetOf<MangaTag>()
+
+        val pattern = Regex(
+            """"allTags"\s*:\s*(\[[^\]]*])"""
+        )
+
+        for (script in doc.select("script")) {
+            val decoded = script.data().replace("\\\"", "\"")
+            val match = pattern.find(decoded) ?: continue
+            val array = org.json.JSONArray(match.groupValues[1])
+
+            for (i in 0 until array.length()) {
+                val name = array.optString(i).trim()
+
+                if (name.isNotBlank()) {
+                    tags.add(
+                        MangaTag(
+                            key = name,
+                            title = name,
+                            source = source,
+                        )
+                    )
+                }
+            }
+        }
+
+        if (tags.isEmpty()) {
+            throw java.io.IOException(
+                "PoseidonScans: catalogue tags unavailable"
+            )
+        }
+
+        return MangaListFilterOptions(
+            availableTags = tags,
+            availableStates = stateKeys.keys,
+        )
+    }
 
     override suspend fun getListPage(
         page: Int,
         order: SortOrder,
         filter: MangaListFilter
     ): List<Manga> {
+        require(filter.states.size <= 1) {
+            "PoseidonScans supports one status at a time"
+        }
+
+        require(filter.states.all { it in stateKeys }) {
+            "Unsupported PoseidonScans status"
+        }
+
+        require(filter.tags.size <= 1) {
+            "PoseidonScans supports one genre in Yomea"
+        }
+
+        require(
+            filter.query.isNullOrBlank() ||
+                !filter.hasNonSearchOptions()
+        ) {
+            "Combined search and filters are unsupported"
+        }
+
+        require(
+            !filter.copy(
+                query = null,
+                tags = emptySet(),
+                states = emptySet(),
+            ).hasNonSearchOptions()
+        ) {
+            "Unsupported PoseidonScans filter"
+        }
+
+        val sort = when (order) {
+            SortOrder.UPDATED -> "latest_chapter"
+            SortOrder.ADDED -> "recent"
+            SortOrder.POPULARITY -> "popular"
+            SortOrder.ALPHABETICAL -> "alpha"
+            else -> throw IllegalArgumentException(
+                "Unsupported PoseidonScans sort: $order"
+            )
+        }
+
         val url = buildString {
             append("https://")
             append(domain)
             append("/series?page=")
             append(page)
 
+            append("&sortBy=")
+            append(sort)
+
             filter.query?.takeIf { it.isNotBlank() }?.let {
                 append("&search=")
                 append(it.urlEncoded())
+            }
+
+            filter.tags.singleOrNull()?.let {
+                append("&tags=")
+                append(it.key.urlEncoded())
+            }
+
+            filter.states.singleOrNull()?.let {
+                append("&status=")
+                append(stateKeys.getValue(it).urlEncoded())
             }
         }
 
@@ -227,7 +334,36 @@ private fun parseMangaDetailsFromJson(mangaJson: JSONObject): MangaCache {
 		// All details are already in the manga object. We only need to fetch the chapters.
 		val chapters = extractChaptersFromMangaData(mangaDetailsJson, manga)
 
-		return manga.copy(chapters = chapters)
+		val detailed = parseMangaDetailsFromJson(
+            mangaDetailsJson
+        ).manga
+
+        return manga.copy(
+            altTitles = manga.altTitles + detailed.altTitles,
+            authors = (manga.authors + detailed.authors)
+                .filterNot {
+                    it.isBlank() ||
+                        it.equals("null", true) ||
+                        it.equals("Non sp\u00e9cifi\u00e9", true) ||
+                        it.equals("Inconnu", true)
+                }.toSet(),
+            tags = detailed.tags.ifEmpty { manga.tags },
+            description = detailed.description ?: manga.description,
+            state = detailed.state ?: manga.state,
+            rating = if (detailed.rating in 0f..1f) {
+                detailed.rating
+            } else {
+                manga.rating
+            },
+            contentRating = if (mangaDetailsJson.has("isExplicit") &&
+                !mangaDetailsJson.isNull("isExplicit")
+            ) {
+                detailed.contentRating
+            } else {
+                manga.contentRating
+            },
+            chapters = chapters,
+        )
 	}
 
 	private fun extractChaptersFromMangaData(mangaJson: JSONObject, manga: Manga): List<MangaChapter> {
