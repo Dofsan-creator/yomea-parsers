@@ -66,6 +66,18 @@ class FrenchSourcesTest {
 	}
 
 	@Test
+	fun scanVfEmptyQueryLoadsLatestReleases() = runBlocking<Unit> {
+		val parser = org.koitharu.kotatsu.parsers.site.mmrcms.fr.ScanVf(context { path ->
+			assertEquals("/latest-release", path)
+			"""<div class="manga-item"><h3><a href="/manga/test">Exemple</a></h3></div>"""
+		})
+		for (query in listOf(null, "", "  ")) {
+			val book = parser.getList(0, SortOrder.UPDATED, MangaListFilter(query = query)).single()
+			assertEquals(parser.generateUid("/manga/test"), book.id)
+		}
+	}
+
+	@Test
 	fun lelMangaRequiresPagesInsideTheReader() = runBlocking<Unit> {
 		var images = """<img src="/a.jpg"><img src="/b.jpg">"""
 		val parser = org.koitharu.kotatsu.parsers.site.mangareader.fr.LelManga(context {

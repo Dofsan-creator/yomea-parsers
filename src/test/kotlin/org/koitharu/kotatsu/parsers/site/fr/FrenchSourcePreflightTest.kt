@@ -15,6 +15,36 @@ import java.util.concurrent.atomic.AtomicInteger
 class FrenchSourcePreflightTest {
 
     @Test
+    fun inspectFirstCatalogueRequestWithoutNetwork() = kotlinx.coroutines.runBlocking<Unit> {
+        val rows = mutableListOf("id,first_host,outcome")
+        val failures = mutableListOf<String>()
+        for (source in ParsersBundleImpl.sources.filter { it.locale == "fr" }.sortedBy { it.name }) {
+            val requests = java.util.concurrent.CopyOnWriteArrayList<okhttp3.HttpUrl>()
+            val ctx = PepperCarrotFrTest.Context(OkHttpClient.Builder().addInterceptor { chain ->
+                requests.add(chain.request().url)
+                throw java.io.IOException("Offline catalogue probe")
+            }.build())
+            val parser = ParsersBundleImpl.newParser(source, ctx)
+            val result = runCatching {
+                parser.getList(0, parser.availableSortOrders.first(), org.koitharu.kotatsu.parsers.model.MangaListFilter())
+            }
+            val first = requests.firstOrNull()
+            val outcome = when {
+                first != null && requests.all { it.isHttps } -> "HTTPS_REQUEST"
+                first != null -> "INSECURE_REQUEST"
+                result.getOrNull()?.isNotEmpty() == true -> "LOCAL_CATALOGUE"
+                else -> "NO_ROUTE_" + (result.exceptionOrNull()?.javaClass?.simpleName ?: "EMPTY")
+            }
+            rows += listOf(source.name, first?.host.orEmpty(), outcome).joinToString(",")
+            if (outcome != "HTTPS_REQUEST" && outcome != "LOCAL_CATALOGUE") failures += source.name + "=" + outcome
+        }
+        val file = File("build/reports/yomea-sources/french-catalogue-routes.csv")
+        file.parentFile.mkdirs()
+        file.writeText(rows.joinToString("\n", postfix = "\n"))
+        assertTrue(failures.isEmpty(), failures.joinToString())
+    }
+
+    @Test
     fun inspectFrenchParsersWithoutNetwork() {
         val bundle = ParsersBundleImpl
         val french = bundle.sources.filter {
