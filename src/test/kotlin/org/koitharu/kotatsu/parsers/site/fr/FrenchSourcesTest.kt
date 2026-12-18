@@ -66,6 +66,27 @@ class FrenchSourcesTest {
 	}
 
 	@Test
+	fun revolutionKeepsSavedIdsAndResolvesChaptersOnTheConfiguredHost() = runBlocking<Unit> {
+		val ctx = context { path ->
+			when (path) {
+				"/series.html" -> """<div class="postbody"><div class="listupd"><div class="bs"><div class="bsx">
+					<a href="/series/test" title="Test">Test</a></div></div></div></div>"""
+				"/series/test" -> """<div id="chapterlist"><ul><li><a href="/chapters/1">Un</a></li></ul></div>"""
+				else -> error("Unexpected route $path")
+			}
+		}
+		val parser = org.koitharu.kotatsu.parsers.site.mangareader.fr.RevolutionScantrad(ctx)
+		val book = parser.getList(0, SortOrder.ALPHABETICAL, MangaListFilter()).single()
+		assertEquals("/series/test", book.url)
+		assertEquals(parser.generateUid("//series/test"), book.id)
+		for (saved in listOf(book, book.copy(url = "//series/test"))) {
+			val chapter = requireNotNull(parser.getDetails(saved).chapters).single()
+			assertEquals("/chapters/1", chapter.url)
+			assertEquals(parser.generateUid(chapter.url), chapter.id)
+		}
+	}
+
+	@Test
 	fun webtoonsFrenchScheduleDistinguishesFridayFromFinished() = runBlocking<Unit> {
 		var schedule = "TOUS LES VENDREDIS"
 		val ctx = context(allowComics = true) { path ->

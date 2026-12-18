@@ -92,12 +92,12 @@ internal class RevolutionScantrad(context: MangaLoaderContext) :
 	override fun parseMangaList(docs: Document): List<Manga> {
 		return docs.select(selectMangaList).mapNotNull {
 			val a = it.selectFirst("a") ?: return@mapNotNull null
-			val relativeUrl = "/" + a.attrAsRelativeUrl("href")
+			val path = a.attrAsRelativeUrl("href")
 			val rating = it.selectFirst(".numscore")?.text()
 				?.toFloatOrNull()?.div(10) ?: RATING_UNKNOWN
 			Manga(
-				id = generateUid(relativeUrl),
-				url = relativeUrl,
+				id = generateUid("/" + path),
+				url = path,
 				title = it.selectFirst(selectMangaListTitle)?.text() ?: a.attr("title"),
 				altTitles = emptySet(),
 				publicUrl = a.attrAsAbsoluteUrl("href"),
@@ -113,15 +113,16 @@ internal class RevolutionScantrad(context: MangaLoaderContext) :
 	}
 
 	override suspend fun getDetails(manga: Manga): Manga {
-		val docs = webClient.httpGet(manga.url.toAbsoluteUrl(domain)).parseHtml()
+		// Older favourites stored a second leading slash on a site-relative series path.
+		val seriesPath = if (manga.url.startsWith("//")) "/" + manga.url.trimStart('/') else manga.url
+		val docs = webClient.httpGet(seriesPath.toAbsoluteUrl(domain)).parseHtml()
 		val dateFormat = SimpleDateFormat(datePattern, sourceLocale)
-		val urlStart = manga.url.substringBeforeLast('/')
 		val chapters = docs.select(selectChapter).mapChapters(reversed = true) { index, element ->
 			val url = element.selectFirst("a")?.attrAsRelativeUrl("href") ?: return@mapChapters null
 			MangaChapter(
 				id = generateUid(url),
 				title = element.selectFirst(".chapternum")?.textOrNull(),
-				url = "$urlStart/$url",
+				url = url,
 				number = index + 1f,
 				volume = 0,
 				scanlator = null,
