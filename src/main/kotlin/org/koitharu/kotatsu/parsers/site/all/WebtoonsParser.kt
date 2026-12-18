@@ -267,8 +267,16 @@ internal abstract class WebtoonsParser(
 		// webtoons serves a different layout per user agent and redirects between
 		// www/m to enforce it, so the Canvas listing has to be read from either
 		// the mobile (.webtoon_list) or the desktop (.discover_lst) markup.
-		return document.select(".webtoon_list li a, .card_wrap .card_item a, .discover_lst a.discover_item")
+		val selector = ".webtoon_list li a, .card_wrap .card_item a, .discover_lst a.discover_item"
+        val catalogueSelector = if (source == MangaParserSource.WEBTOONS_FR) {
+            "$selector, a._originals_title_a[href*=title_no]"
+        } else {
+            selector
+        }
+        return document.select(catalogueSelector)
+            .filter { it.absUrl("href").contains("title_no=") }
 			.map { element -> createMangaFromElement(element, source, selectedGenreForManga) }
+            .filter { it.title.isNotBlank() }
 			// The Canvas page lays the same title out under several genre tabs,
 			// so the same entry can be matched more than once.
 			.distinctBy { it.id }

@@ -114,7 +114,7 @@ internal abstract class HotComicsParser(
 				description = li.selectFirst("p[itemprop*=description]")?.text().orEmpty(),
 				tags = tags,
 				authors = setOf(author),
-				state = if (doc.selectFirst(".ico_fin") != null) {
+				state = if ((if (source == MangaParserSource.TOOMICSFR) li.selectFirst(".ico_fin") else doc.selectFirst(".ico_fin")) != null) {
 					MangaState.FINISHED
 				} else {
 					MangaState.ONGOING
@@ -147,7 +147,7 @@ internal abstract class HotComicsParser(
 					} else {
 						href
 					}
-					val chapterNum = li.selectFirst(".num")?.text()?.toFloat() ?: (i + 1f)
+					val chapterNum = (if (source == MangaParserSource.TOOMICSFR) li.selectFirst(".num")?.text()?.trim()?.replace(',', '.')?.toFloatOrNull() else li.selectFirst(".num")?.text()?.toFloat()) ?: (i + 1f)
 					MangaChapter(
 						id = generateUid(url),
 						title = null,
