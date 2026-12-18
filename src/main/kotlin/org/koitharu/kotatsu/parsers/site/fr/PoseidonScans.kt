@@ -5,7 +5,7 @@ import org.jsoup.nodes.Document
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaSourceParser
 import org.koitharu.kotatsu.parsers.config.ConfigKey
-import org.koitharu.kotatsu.parsers.core.SinglePageMangaParser
+import org.koitharu.kotatsu.parsers.core.PagedMangaParser
 import org.koitharu.kotatsu.parsers.model.ContentRating
 import org.koitharu.kotatsu.parsers.model.ContentType
 import org.koitharu.kotatsu.parsers.model.Manga
@@ -25,7 +25,7 @@ import org.koitharu.kotatsu.parsers.util.json.mapJSON
 import org.koitharu.kotatsu.parsers.util.json.mapJSONNotNull
 import org.koitharu.kotatsu.parsers.util.parseHtml
 import org.koitharu.kotatsu.parsers.util.parseSafe
-import org.koitharu.kotatsu.parsers.util.suspendlazy.suspendLazy
+import org.koitharu.kotatsu.parsers.util.urlEncoded
 import org.koitharu.kotatsu.parsers.util.toAbsoluteUrl
 import java.text.SimpleDateFormat
 import java.util.EnumSet
@@ -34,24 +34,13 @@ import java.util.TimeZone
 
 @MangaSourceParser("POSEIDONSCANS", "Poseidon Scans", "fr")
 internal class PoseidonScans(context: MangaLoaderContext) :
-	SinglePageMangaParser(context, MangaParserSource.POSEIDONSCANS) {
+	PagedMangaParser(context, MangaParserSource.POSEIDONSCANS, 20) {
 
 	override val configKeyDomain = ConfigKey.Domain("poseidon-scans.net")
 
-	override val availableSortOrders: Set<SortOrder> = EnumSet.of(
-		SortOrder.UPDATED,
-		SortOrder.ALPHABETICAL,
-		SortOrder.POPULARITY,
-		SortOrder.RATING,
-	)
+	override val availableSortOrders: Set<SortOrder> = EnumSet.of(SortOrder.UPDATED)
 
-	override val filterCapabilities: MangaListFilterCapabilities = MangaListFilterCapabilities(
-		isSearchSupported = true,
-		isSearchWithFiltersSupported = true,
-		isMultipleTagsSupported = true,
-		isAuthorSearchSupported = true,
-		isTagsExclusionSupported = true,
-	)
+	override val filterCapabilities: MangaListFilterCapabilities = MangaListFilterCapabilities(isSearchSupported = true)
 
 	private val isoDateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.FRENCH).apply {
 		timeZone = TimeZone.getTimeZone("UTC")
@@ -69,90 +58,34 @@ internal class PoseidonScans(context: MangaLoaderContext) :
 		val latestChapterDate: Long,
 	)
 
-	// Cache all manga for local search and sorting
-	private val allMangaCache = suspendLazy {
-		val doc = webClient.httpGet("https://$domain/series").parseHtml()
-		extractFullMangaListFromDocument(doc)
-	}
+	override suspend fun getFilterOptions() =
+        MangaListFilterOptions()
 
-	// Cache all available tags for filtering
-	private val allTagsCache = suspendLazy {
-		allMangaCache.get()
-			.flatMap { it.manga.tags }
-			.toSet()
-	}
+    override suspend fun getListPage(
+        page: Int,
+        order: SortOrder,
+        filter: MangaListFilter
+    ): List<Manga> {
+        val url = buildString {
+            append("https://")
+            append(domain)
+            append("/series?page=")
+            append(page)
 
-	override suspend fun getFilterOptions() = MangaListFilterOptions(
-		availableTags = allTagsCache.get(),
-		availableStates = EnumSet.of(
-			MangaState.ONGOING,
-			MangaState.FINISHED,
-			MangaState.ABANDONED,
-			MangaState.PAUSED,
-		),
-		availableContentTypes = EnumSet.of(
-			ContentType.MANGA,
-			ContentType.MANHWA,
-			ContentType.MANHUA,
-		),
-	)
+            filter.query?.takeIf { it.isNotBlank() }?.let {
+                append("&search=")
+                append(it.urlEncoded())
+            }
+        }
 
-	override suspend fun getList(order: SortOrder, filter: MangaListFilter): List<Manga> {
-		var mangaCacheList = allMangaCache.get()
+        val doc = webClient.httpGet(url).parseHtml()
 
-		if (!filter.query.isNullOrEmpty()) {
-			val query = filter.query.lowercase(sourceLocale)
-			mangaCacheList = mangaCacheList.filter { cachedManga ->
-				cachedManga.manga.title.lowercase(sourceLocale)
-					.contains(query) || cachedManga.manga.altTitles.any { it.lowercase(sourceLocale).contains(query) }
-			}
-		}
+        return extractFullMangaListFromDocument(doc)
+            .map { it.manga }
+            .distinctBy { it.id }
+    }
 
-		if (!filter.author.isNullOrEmpty()) {
-			mangaCacheList = mangaCacheList.filter { cachedManga ->
-				cachedManga.manga.authors.any {
-					it.lowercase(sourceLocale).contains(filter.author.lowercase(sourceLocale))
-				}
-			}
-		}
-
-		if (filter.states.isNotEmpty()) {
-			mangaCacheList = mangaCacheList.filter { filter.states.contains(it.manga.state) }
-		}
-
-		if (filter.types.isNotEmpty()) {
-			mangaCacheList = mangaCacheList.filter { filter.types.contains(it.type) }
-		}
-
-		// Tag inclusion filter
-		if (filter.tags.isNotEmpty()) {
-			mangaCacheList = mangaCacheList.filter { it.manga.tags.containsAll(filter.tags) }
-		}
-
-		// Tag exclusion filter
-		if (filter.tagsExclude.isNotEmpty()) {
-			mangaCacheList = mangaCacheList.filter { cachedManga ->
-				!cachedManga.manga.tags.any { tag -> filter.tagsExclude.contains(tag) }
-			}
-		}
-
-		// Sorting
-		val sortedCachedMangaList = when (order) {
-			SortOrder.UPDATED -> mangaCacheList.sortedByDescending { it.latestChapterDate }
-			SortOrder.UPDATED_ASC -> mangaCacheList.sortedBy { it.latestChapterDate }
-			SortOrder.ALPHABETICAL -> mangaCacheList.sortedBy { it.manga.title.lowercase() }
-			SortOrder.ALPHABETICAL_DESC -> mangaCacheList.sortedByDescending { it.manga.title.lowercase() }
-			SortOrder.POPULARITY -> mangaCacheList.sortedByDescending { it.viewCount }
-			SortOrder.POPULARITY_ASC -> mangaCacheList.sortedBy { it.viewCount }
-			SortOrder.RATING -> mangaCacheList.sortedByDescending { it.manga.rating }
-			SortOrder.RATING_ASC -> mangaCacheList.sortedBy { it.manga.rating }
-			else -> mangaCacheList
-		}
-
-		return sortedCachedMangaList.map { it.manga }
-	}
-
-	private fun extractFullMangaListFromDocument(doc: Document): List<MangaCache> {
+private fun extractFullMangaListFromDocument(doc: Document): List<MangaCache> {
         val jsonResults = runCatching {
                 val pageData = extractNextJsPageData(doc)
 
@@ -310,7 +243,7 @@ private fun parseMangaDetailsFromJson(mangaJson: JSONObject): MangaCache {
 			val createdAt = chapterJson.optString("createdAt", "").takeIf(String::isNotEmpty)
 				?: chapterJson.optString("publishedAt", "")
 
-			val chapterUrl = "/serie/$slug/chapter/${chapterNumber.toInt()}"
+			val chapterUrl = "/serie/$slug/chapter/${formatChapterNumber(chapterNumber)}"
 			val uploadDate = parseDate(createdAt)
 
 			val chapterTitle = if (title.isNotBlank() && title != "null") {

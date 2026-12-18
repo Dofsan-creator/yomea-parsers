@@ -51,27 +51,28 @@ internal class MangaKawaii(context: MangaLoaderContext) :
 				}
 
 				else -> {
+                    append("/mangas")
 
-					if (order == SortOrder.UPDATED && filter.tags.isNotEmpty()) {
-						throw IllegalArgumentException("Filtrer par tag n'est pas  avec le tri pas mis à jour")
-					}
+                    filter.tags.oneOrThrowIfMany()?.let {
+                        append("/category/")
+                        append(it.key)
+                    }
 
-					if (order == SortOrder.ALPHABETICAL) {
-						append("/mangas")
-						filter.tags.oneOrThrowIfMany()?.let {
-							append("/category/")
-							append(it.key)
-						}
-					}
+                    append("?sort=")
 
-					if (page > 1) {
-						return emptyList()
-					}
-				}
-			}
-		}
+                    if (order == SortOrder.ALPHABETICAL) {
+                        append("name&dir=asc")
+                    } else {
+                        append("last_updated&dir=desc")
+                    }
 
-		val doc = webClient.httpGet(url).parseHtml()
+                    append("&page=")
+                    append(page)
+                }
+            }
+        }
+
+val doc = webClient.httpGet(url).parseHtml()
 		return doc.select("a.mk-card[href*=/manga/]").mapNotNull { div ->
                         val a = div
                         val href = a.attrAsRelativeUrl("href")
@@ -93,7 +94,7 @@ internal class MangaKawaii(context: MangaLoaderContext) :
 				source = source,
 				contentRating = if (isNsfwSource) ContentRating.ADULT else null,
 			)
-		}
+		}.distinctBy { it.id }
 	}
 
 
@@ -180,7 +181,16 @@ internal class MangaKawaii(context: MangaLoaderContext) :
 		val chapterSlug = Regex("""var chapter_slug = "([^"]*)";""").find(doc.toString())?.groupValues?.get(1)
 		val mangaSlug = Regex("""var oeuvre_slug = "([^"]*)";""").find(doc.toString())?.groupValues?.get(1)
 		val cdn = Regex("""var chapter_server = "([^"]*)";""").find(doc.toString())?.groupValues?.get(1)
-		val cdnDomain = cdn + domain.removePrefix("www")
+		if (chapterSlug.isNullOrBlank() ||
+            mangaSlug.isNullOrBlank() ||
+            cdn.isNullOrBlank()
+        ) {
+            throw java.io.IOException(
+                "MangaKawaii: reader metadata unavailable"
+            )
+        }
+
+        val cdnDomain = cdn + domain.removePrefix("www")
 		return Regex(""""page_image":"([^"]*)"""").findAll(doc.toString()).asIterable().map {
 			val url =
 				"https://" + cdnDomain + "/uploads/manga/" + mangaSlug + "/chapters_fr/" + chapterSlug + "/" + it.groupValues[1]

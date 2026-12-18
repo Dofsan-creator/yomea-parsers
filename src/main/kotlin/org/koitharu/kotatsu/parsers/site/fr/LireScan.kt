@@ -50,7 +50,7 @@ internal class LireScan(context: MangaLoaderContext) : PagedMangaParser(context,
 
         val doc = webClient.httpGet(url).parseHtml()
 
-        return doc.select(".bsx").mapNotNull { div ->
+        return doc.select(".bsx:not(.popularslider .bsx)").mapNotNull { div ->
                 val a = div.selectFirst("a[href*=/manga/]")
                         ?: return@mapNotNull null
 

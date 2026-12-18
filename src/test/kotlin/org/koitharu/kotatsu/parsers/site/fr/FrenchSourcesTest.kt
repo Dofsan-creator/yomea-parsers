@@ -21,6 +21,217 @@ import java.util.concurrent.TimeUnit
 class FrenchSourcesTest {
 
     @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(
+        named = "YOMEA_LIVE_PAGINATION",
+        matches = "1"
+    )
+    fun frenchLivePagination() = kotlinx.coroutines.runBlocking {
+        val client = okhttp3.OkHttpClient.Builder()
+            .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(40, java.util.concurrent.TimeUnit.SECONDS)
+            .addInterceptor { chain ->
+                val response = chain.proceed(chain.request())
+                println("HTTP ${response.code} ${chain.request().url}")
+                response
+            }
+            .build()
+
+        val ctx = PepperCarrotFrTest.Context(client)
+
+        val sources = listOf(
+            MangaParserSource.MANGAKAWAII,
+            MangaParserSource.LIRESCAN,
+            MangaParserSource.POSEIDONSCANS
+        )
+
+        val failures = mutableListOf<String>()
+
+        for (source in sources) {
+            try {
+                val parser = ctx.newParserInstance(source)
+                val order = parser.availableSortOrders.first()
+                val filter = MangaListFilter()
+
+                val first = parser.getList(0, order, filter)
+
+                check(first.isNotEmpty()) {
+                    "Premiere page vide"
+                }
+
+                kotlinx.coroutines.delay(1500)
+
+                val second = parser.getList(
+                    first.size, order, filter
+                )
+
+                val ids = first.map { it.id }.toSet()
+                val duplicates = second.count { it.id in ids }
+
+                println(
+                    "$source : page1=${first.size}, " +
+                    "page2=${second.size}, doublons=$duplicates"
+                )
+
+                check(second.isNotEmpty()) {
+                    "Deuxieme page vide"
+                }
+
+                check(duplicates == 0) {
+                    "Doublons entre les pages : $duplicates"
+                }
+
+            } catch (e: Exception) {
+                failures.add("$source : ${e.message}")
+                println("ECHEC $source : ${e.message}")
+            }
+
+            kotlinx.coroutines.delay(1500)
+        }
+
+        check(failures.isEmpty()) {
+            failures.joinToString("\n")
+        }
+    }
+
+
+    @Test
+    fun poseidonChapterNumberFormatting() {
+        val parser = PoseidonScans(context { "" })
+
+        assertEquals("0", parser.formatChapterNumber(0f))
+        assertEquals("1", parser.formatChapterNumber(1f))
+        assertEquals("12", parser.formatChapterNumber(12f))
+        assertEquals("12.5", parser.formatChapterNumber(12.5f))
+        assertEquals("12.8", parser.formatChapterNumber(12.8f))
+        assertEquals("13", parser.formatChapterNumber(13f))
+
+        val numbers = listOf(12f, 12.5f, 12.8f, 13f)
+
+        val urls = numbers.map {
+            "/serie/test/chapter/${parser.formatChapterNumber(it)}"
+        }
+
+        assertEquals(4, urls.distinct().size)
+        assertEquals(4, urls.map { parser.generateUid(it) }.distinct().size)
+
+        assertEquals("/serie/test/chapter/12", urls.first())
+    }
+
+
+    @Test
+    fun mangaKawaiiRejectsIncompleteReader() = runBlocking<Unit> {
+        val parser = MangaKawaii(context {
+            """<html><body>Reader unavailable</body></html>"""
+        })
+
+        val chapter = MangaChapter(
+            1, null, 1f, 0, "/manga/test/1",
+            null, 0, null, parser.source
+        )
+
+        assertThrows(java.io.IOException::class.java) {
+            runBlocking { parser.getPages(chapter) }
+        }
+    }
+
+    @Test
+    fun mangaKawaiiCatalogueRemovesDuplicates() = runBlocking<Unit> {
+        val parser = MangaKawaii(context {
+            """
+            <a class="mk-card" href="/manga/test">
+                <img src="/cover.jpg" alt="Test">
+            </a>
+            <a class="mk-card" href="/manga/test">
+                <img src="/cover.jpg" alt="Test">
+            </a>
+            <a class="mk-card" href="/manga/other">
+                <img src="/other.jpg" alt="Other">
+            </a>
+            """
+        })
+
+        val books = parser.getList(
+            0, SortOrder.ALPHABETICAL, MangaListFilter()
+        )
+
+        assertEquals(2, books.size)
+        assertEquals(2, books.map { it.id }.distinct().size)
+        assertEquals(
+            parser.generateUid("/manga/test"),
+            books.first().id
+        )
+    }
+
+
+    @Test
+    fun lireScanPaginationKeepsStableIds() = runBlocking<Unit> {
+        val routes = mutableListOf<String>()
+
+        val parser = LireScan(context { path ->
+            routes += path
+
+            val numbers = when (path) {
+                "/" -> 1..37
+                "/page/2/" -> 38..57
+                "/page/3/" -> 58..60
+                "/page/4/" -> IntRange.EMPTY
+                else -> error("Unexpected route $path")
+            }
+
+            numbers.joinToString("") { number ->
+                """
+                <div class="bsx">
+                    <a href="/manga/test-$number/"
+                       title="Test $number">
+                        <img src="/cover-$number.jpg">
+                    </a>
+                </div>
+                """
+            }
+        })
+
+        val filter = MangaListFilter()
+
+        val first = parser.getList(
+            0, SortOrder.UPDATED, filter
+        )
+
+        val second = parser.getList(
+            first.size, SortOrder.UPDATED, filter
+        )
+
+        val third = parser.getList(
+            first.size + second.size,
+            SortOrder.UPDATED, filter
+        )
+
+        val all = first + second + third
+
+        assertEquals(37, first.size)
+        assertEquals(20, second.size)
+        assertEquals(3, third.size)
+        assertEquals(60, all.size)
+        assertEquals(60, all.map { it.id }.distinct().size)
+
+        assertTrue(
+            parser.getList(
+                all.size, SortOrder.UPDATED, filter
+            ).isEmpty()
+        )
+
+        assertEquals(
+            listOf("/", "/page/2/", "/page/3/", "/page/4/"),
+            routes
+        )
+
+        assertEquals(
+            parser.generateUid("/manga/test-1/"),
+            first.first().id
+        )
+    }
+
+
+    @Test
     @EnabledIfEnvironmentVariable(
         named = "YOMEA_LIVE_MANGADEX",
         matches = "1"
