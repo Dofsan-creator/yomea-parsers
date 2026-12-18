@@ -23,55 +23,118 @@ internal class MangaKawaii(context: MangaLoaderContext) :
 	}
 
 	override val filterCapabilities: MangaListFilterCapabilities
-		get() = MangaListFilterCapabilities(
-			isSearchSupported = true,
-		)
+        get() = MangaListFilterCapabilities(
+            isSearchSupported = true,
+            isMultipleTagsSupported = true,
+            isTagsExclusionSupported = true,
+            isSearchWithFiltersSupported = true,
+            isYearSupported = true,
+            isAuthorSearchSupported = true,
+        )
 
-	override val availableSortOrders: Set<SortOrder> =
-		EnumSet.of(SortOrder.UPDATED, SortOrder.ALPHABETICAL)
+override val availableSortOrders: Set<SortOrder> =
+		EnumSet.of(
+            SortOrder.UPDATED,
+            SortOrder.ALPHABETICAL,
+            SortOrder.POPULARITY,
+            SortOrder.RATING,
+            SortOrder.ADDED
+        )
 
-	override suspend fun getFilterOptions() = MangaListFilterOptions(
-		availableTags = fetchAvailableTags(),
-	)
+	private val stateKeys = mapOf(
+        MangaState.ONGOING to "en-cours",
+        MangaState.FINISHED to "termine",
+        MangaState.PAUSED to "en-pause",
+        MangaState.ABANDONED to "abandonne",
+    )
 
-	override fun getRequestHeaders(): Headers = Headers.Builder()
+    private val typeKeys = mapOf(
+        ContentType.MANGA to "manga",
+        ContentType.MANHWA to "manhwa",
+        ContentType.MANHUA to "manhua",
+        ContentType.COMICS to "comic",
+        ContentType.ONE_SHOT to "one-shot",
+        ContentType.DOUJINSHI to "doujinshi",
+    )
+
+    override suspend fun getFilterOptions() = MangaListFilterOptions(
+        availableTags = fetchAvailableTags(),
+        availableStates = stateKeys.keys,
+        availableContentTypes = typeKeys.keys,
+    )
+
+override fun getRequestHeaders(): Headers = Headers.Builder()
 		.add("Accept-Language", "fr")
 		.build()
 
 	override suspend fun getListPage(page: Int, order: SortOrder, filter: MangaListFilter): List<Manga> {
-        if (!filter.query.isNullOrEmpty() && page > 1) {
+        val simpleSearch = !filter.query.isNullOrEmpty() &&
+            !filter.hasNonSearchOptions()
+
+        if (simpleSearch && page > 1) {
             return emptyList()
         }
 
-		val url = buildString {
-			append("https://")
-			append(domain)
-			when {
-				!filter.query.isNullOrEmpty() -> {
-					append("/recherche?q=")
-					append(filter.query.urlEncoded())
-					append("&page=")
-					append(page)
-				}
+        val url = buildString {
+            append("https://")
+            append(domain)
 
-				else -> {
-                    append("/mangas")
+            if (simpleSearch) {
+                append("/recherche?q=")
+                append(filter.query.urlEncoded())
+                append("&page=")
+                append(page)
+            } else {
+                append("/mangas?sort=")
 
-                    filter.tags.oneOrThrowIfMany()?.let {
-                        append("/category/")
-                        append(it.key)
+                when (order) {
+                    SortOrder.ALPHABETICAL -> append("name&dir=asc")
+                    SortOrder.POPULARITY -> append("views&dir=desc")
+                    SortOrder.RATING -> append("score&dir=desc")
+                    SortOrder.ADDED -> append("created_at&dir=desc")
+                    else -> append("last_updated&dir=desc")
+                }
+
+                append("&page=")
+                append(page)
+
+                fun parameter(name: String, value: String) {
+                    append("&")
+                    append(name.urlEncoded())
+                    append("=")
+                    append(value.urlEncoded())
+                }
+
+                filter.query?.takeIf { it.isNotBlank() }?.let {
+                    parameter("q", it)
+                }
+
+                filter.tags.forEach {
+                    parameter("genres[]", it.key)
+                }
+
+                filter.tagsExclude.forEach {
+                    parameter("exclude[]", it.key)
+                }
+
+                filter.states.forEach {
+                    stateKeys[it]?.let { value ->
+                        parameter("status[]", value)
                     }
+                }
 
-                    append("?sort=")
-
-                    if (order == SortOrder.ALPHABETICAL) {
-                        append("name&dir=asc")
-                    } else {
-                        append("last_updated&dir=desc")
+                filter.types.forEach {
+                    typeKeys[it]?.let { value ->
+                        parameter("types[]", value)
                     }
+                }
 
-                    append("&page=")
-                    append(page)
+                if (filter.year > 0) {
+                    parameter("year", filter.year.toString())
+                }
+
+                filter.author?.takeIf { it.isNotBlank() }?.let {
+                    parameter("author", it)
                 }
             }
         }
@@ -208,15 +271,43 @@ val doc = webClient.httpGet(url).parseHtml()
 	}
 
 	private suspend fun fetchAvailableTags(): Set<MangaTag> {
-		val doc = webClient.httpGet("https://$domain/manga-list/").parseHtml()
-		return doc.select("ul li a.category").mapToSet { a ->
-			val name = a.text()
-			val key = name.lowercase().replace(" ", "-").replace("é", "e").replace("è", "e")
-			MangaTag(
-				key = key,
-				title = name,
-				source = source,
-			)
-		}
-	}
+        val doc = webClient.httpGet(
+            "https://$domain/mangas"
+        ).parseHtml()
+
+        for (script in doc.select("script:not([src])")) {
+            val data = script.data().trim()
+
+            if (!data.startsWith("{")) continue
+
+            val json = runCatching {
+                org.json.JSONObject(data)
+            }.getOrNull() ?: continue
+
+            val genres = json.optJSONArray("genres") ?: continue
+            val tags = linkedSetOf<MangaTag>()
+
+            for (i in 0 until genres.length()) {
+                val item = genres.optJSONObject(i) ?: continue
+                val key = item.optString("slug")
+                val title = item.optString("name")
+
+                if (key.isNotBlank() && title.isNotBlank()) {
+                    tags.add(
+                        MangaTag(
+                            key = key,
+                            title = title,
+                            source = source,
+                        )
+                    )
+                }
+            }
+
+            if (tags.isNotEmpty()) return tags
+        }
+
+        throw java.io.IOException(
+            "MangaKawaii: genre metadata unavailable"
+        )
+    }
 }
