@@ -1,5 +1,6 @@
 package org.koitharu.kotatsu.parsers.site.fr
 
+import okhttp3.HttpUrl
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaSourceParser
 import org.koitharu.kotatsu.parsers.config.ConfigKey
@@ -61,6 +62,11 @@ internal class PepperCarrotFr(context: MangaLoaderContext) :
 					"CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/ · https://$domain/fr/",
 			),
 		)
+	}
+
+	override suspend fun resolveLink(resolver: LinkResolver, link: HttpUrl): Manga? {
+		if (link.encodedPath != ARCHIVE && link.encodedPath != CURRENT_ARCHIVE) return null
+		return getDetails(getList(SortOrder.UPDATED, MangaListFilter()).single())
 	}
 
 	override suspend fun getDetails(manga: Manga): Manga {

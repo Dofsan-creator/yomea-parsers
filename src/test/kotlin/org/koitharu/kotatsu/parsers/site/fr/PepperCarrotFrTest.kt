@@ -11,6 +11,7 @@ import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.SourceConfigMock
 import org.koitharu.kotatsu.parsers.bitmap.Bitmap
 import org.koitharu.kotatsu.parsers.model.*
+import org.koitharu.kotatsu.parsers.util.newLinkResolver
 import javax.imageio.ImageIO
 
 class PepperCarrotFrTest {
@@ -20,7 +21,7 @@ class PepperCarrotFrTest {
 		{"name":"ep01_First","translated_languages":["fr"],"total_pages":1}
 	]"""
 
-	private fun fixture(missing: Boolean = false): PepperCarrotFr {
+	private fun fixtureContext(missing: Boolean = false): Context {
 		val prefix = "/0_sources/ep02_Title/low-res/fr_Pepper-and-Carrot_by-David-Revoy_E02P"
 		val client = OkHttpClient.Builder().addInterceptor { chain ->
 			val request = chain.request()
@@ -34,7 +35,26 @@ class PepperCarrotFrTest {
 			Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
 				.body(body.toResponseBody("text/plain; charset=utf-8".toMediaType())).build()
 		}.build()
-		return PepperCarrotFr(Context(client))
+		return Context(client)
+	}
+
+	private fun fixture(missing: Boolean = false) = PepperCarrotFr(fixtureContext(missing))
+
+	@Test
+	fun sharedArchivesRestoreTheSameSeriesAndCredits() = runBlocking<Unit> {
+		val ctx = fixtureContext()
+		val parser = PepperCarrotFr(ctx)
+		val book = parser.getList(0, SortOrder.UPDATED, MangaListFilter()).single()
+		val details = parser.getDetails(book)
+		for (link in listOf(book.publicUrl + "#episodes", "https://www.peppercarrot.com/fr/webcomics/index.html")) {
+			val resolved = requireNotNull(ctx.newLinkResolver(link).getManga())
+			assertEquals(book.id, resolved.id)
+			assertEquals(book.url, resolved.url)
+			assertEquals(book.publicUrl, resolved.publicUrl)
+			assertEquals(book.title, resolved.title)
+			assertEquals(book.description, resolved.description)
+			assertEquals(details.chapters, resolved.chapters)
+		}
 	}
 
 	@Test

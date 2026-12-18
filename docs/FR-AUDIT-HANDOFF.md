@@ -70,10 +70,14 @@ Les 64 autres identifiants figurent dans `src/test/resources/audit-fr-retired.tx
 
 ## Preuves déjà acquises
 
+- Reprise du 18 décembre 2026 (UTC) à partir de `e63303f`, [CI réussie](https://github.com/Dofsan-creator/yomea-parsers/actions/runs/50192105208). Les filtres des deux sources libres ont passé cette CI.
+- Wikisource FR (`1a763a9`) — échec reproduit sur les liens publics, puis résolution locale des quatre œuvres avec leurs clés et chapitres du catalogue. Après correction, 35 tests réussis, 3 ignorés et contrôle DEX réussi.
+- Pepper&Carrot FR — les liens de l’ancienne archive et de l’archive actuelle retrouvent la même fiche avec ses crédits, son identifiant historique et ses chapitres. Après correction, 36 tests réussis, 3 ignorés et contrôle DEX réussi. Ces deux contrôles locaux portent sur les liens des fiches, avec données simulées pour Pepper&Carrot. Aucun nouvel essai réseau ou Android.
+
 - Révision `03a6c1ccd0392cb94aaf1c6eea965661cc4a67b2` : [CI 50167046395](https://github.com/Dofsan-creator/yomea-parsers/actions/runs/50167046395) au vert, 25 tests hors ligne réussis, 3 conditionnels ignorés, compilation et vérification DEX réussies.
 - Rapport PowerShell du mainteneur, 17 décembre 2026 : deux tests en conditions réelles réussis sur `d672efc0074122b73722ec6dc54a6fe4a556413c`, code de sortie 0. Pepper&Carrot : catalogue, recherche, couverture et pages des deux premiers épisodes. Wikisource : quatre œuvres intégrales. Ces résultats ne constituent pas une validation Android.
 - Fixtures hors ligne : Mangas Origines, Manga Scantrad, FMTeam, HniScantrad, ScantradUnion, LelScanVF, RimuScans et métadonnées françaises/crédits MangaDex ; pas de preuve de lecture en conditions réelles.
-- Nouvelle correction dans ce lot (à valider par CI) : les deux parseurs libres appliquent les filtres locaux de langue et de statut ; Pepper&Carrot applique son classement SAFE connu et annonce le filtrage combiné/exclusion des tags. Wikisource conserve le classement de contenu inconnu. Recherche et identifiants existants restent inchangés. Deux nouveaux tests sans réseau.
+- Les deux parseurs libres appliquent les filtres locaux de langue et de statut. Pepper&Carrot applique son classement SAFE connu et annonce le filtrage combiné et l’exclusion des tags. Wikisource conserve le classement de contenu inconnu. Recherche et identifiants existants restent inchangés.
 - MangaDex : filtre de catalogue français et crédit de groupe testés sur fixtures synthétiques. Le parseur est global/multilingue ; le flux de chapitres reste multilingue. Validation réseau non acquise ; pas de duplication de l'identifiant. [Conditions API](https://gitlab.com/mangadex-pub/mangadex-api-docs/-/blob/main/index.md).
 - La révision `d672efc...` exporte les CSV de configuration : 32/32 identités correctes, 31/32 domaines conformes au contrôle syntaxique, 29/32 recherches déclarées, aucune clé de configuration en double.
 
