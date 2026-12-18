@@ -44,7 +44,146 @@ internal class LireScanFlowUtilsTest {
 		assertTrue(pages.first().id != pages.last().id)
 	}
 
-	private class TestContext(
+	@Test
+    fun modernMetadataKeepsStableIds() = runTest {
+        val context = TestContext { path ->
+            when (path) {
+                "/" -> """
+                    <div class="bsx">
+                        <a href="/manga/work/" title="Orbite">
+                            <img src="/cover.jpg">
+                        </a>
+                    </div>
+                """
+
+                "/manga/" -> """
+                    <form class="filters">
+                        <li>
+                            <input name="genre[]" value="3">
+                            <label>Action</label>
+                        </li>
+                        <li>
+                            <input name="genre[]" value="43">
+                            <label>Romance</label>
+                        </li>
+                    </form>
+                """
+
+                "/manga/work/" -> """
+                    <div class="imptdt">Status<i>Completed</i></div>
+                    <div class="mgen">
+                        <a rel="tag" href="/genres/action/">Action</a>
+                        <a rel="tag" href="/genres/romance/">Romance</a>
+                    </div>
+
+                    <div class="entry-content" itemprop="description">
+                        <p>Une histoire &eacute;tonnante.</p>
+                        <h2>FAQ - Orbite</h2>
+                        <p>Question inutile.</p>
+                    </div>
+
+                    <span itemprop="author">Lire-Manga</span>
+
+                    <ul id="chapterlist">
+                        <li data-num="2">
+                            <div class="eph-num">
+                                <a href="/chapter-2/">
+                                    <span class="chapternum">Chapitre 2</span>
+                                </a>
+                            </div>
+                        </li>
+                        <li data-num="1.5">
+                            <div class="eph-num">
+                                <a href="/chapter-15/">
+                                    <span class="chapternum">Chapitre 1.5</span>
+                                </a>
+                            </div>
+                        </li>
+                    </ul>
+                """
+
+                else -> error("Unexpected path $path")
+            }
+        }
+
+        val parser = LireScan(context)
+
+        val manga = parser.getList(
+            0, SortOrder.UPDATED, MangaListFilter()
+        ).single()
+
+        val options = parser.getFilterOptions()
+        val details = parser.getDetails(manga)
+
+        assertEquals(manga.id, details.id)
+
+        assertEquals(
+            setOf("3", "43"),
+            details.tags.map { it.key }.toSet()
+        )
+
+        assertTrue(details.tags.all {
+            it in options.availableTags
+        })
+
+        assertEquals(
+            org.koitharu.kotatsu.parsers.model.MangaState.FINISHED,
+            details.state
+        )
+
+        val description = requireNotNull(details.description)
+
+        assertTrue(
+            org.jsoup.Jsoup.parse(description).text()
+                .contains("Une histoire \u00e9tonnante.")
+        )
+
+        assertTrue(!description.contains("FAQ"))
+        assertTrue(!description.contains("Question inutile"))
+        assertTrue(details.authors.none { it == "Lire-Manga" })
+
+        val chapters = requireNotNull(details.chapters)
+
+        assertEquals(
+            listOf(1.5f, 2f),
+            chapters.map { it.number }
+        )
+
+        assertEquals(2, chapters.map { it.id }.distinct().size)
+    }
+
+    @Test
+    fun rejectsUnsupportedMultipleFilters() = runTest {
+        val parser = LireScan(
+            TestContext { error("Unexpected HTTP request") }
+        )
+
+        val statusFilter = MangaListFilter(
+            states = setOf(
+                org.koitharu.kotatsu.parsers.model.MangaState.ONGOING,
+                org.koitharu.kotatsu.parsers.model.MangaState.FINISHED
+            )
+        )
+
+        val typeFilter = MangaListFilter(
+            types = setOf(
+                org.koitharu.kotatsu.parsers.model.ContentType.MANGA,
+                org.koitharu.kotatsu.parsers.model.ContentType.MANHWA
+            )
+        )
+
+        for (filter in listOf(statusFilter, typeFilter)) {
+            val result = runCatching {
+                parser.getList(0, SortOrder.UPDATED, filter)
+            }
+
+            assertTrue(
+                result.exceptionOrNull() is IllegalArgumentException
+            )
+        }
+    }
+
+private class TestContext(
 		private val responder: (path: String) -> String,
 	) : MangaLoaderContext() {
 		override val parsers: org.koitharu.kotatsu.parsers.ParsersBundle
