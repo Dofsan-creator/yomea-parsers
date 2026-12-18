@@ -637,26 +637,130 @@ fun mangaKawaiiPreservesAlternativeTitles() = runBlocking<Unit> {
 		assertThrows(ParseException::class.java) { runBlocking { parser.getPages(chapter) } }
 	}
 
-	@Test
-	fun revolutionKeepsSavedIdsAndResolvesChaptersOnTheConfiguredHost() = runBlocking<Unit> {
-		val ctx = context { path ->
-			when (path) {
-				"/series.html" -> """<div class="postbody"><div class="listupd"><div class="bs"><div class="bsx">
-					<a href="/series/test" title="Test">Test</a></div></div></div></div>"""
-				"/series/test" -> """<div id="chapterlist"><ul><li><a href="/chapters/1">Un</a></li></ul></div>"""
-				else -> error("Unexpected route $path")
-			}
-		}
-		val parser = org.koitharu.kotatsu.parsers.site.mangareader.fr.RevolutionScantrad(ctx)
-		val book = parser.getList(0, SortOrder.ALPHABETICAL, MangaListFilter()).single()
-		assertEquals("/series/test", book.url)
-		assertEquals(parser.generateUid("//series/test"), book.id)
-		for (saved in listOf(book, book.copy(url = "//series/test"))) {
-			val chapter = requireNotNull(parser.getDetails(saved).chapters).single()
-			assertEquals("/chapters/1", chapter.url)
-			assertEquals(parser.generateUid(chapter.url), chapter.id)
-		}
-	}
+    @Test
+    fun mangAnimEDenKeepsCatalogueIdsAndNormalizesSavedUrls() =
+        runBlocking<Unit> {
+
+            val series = "/catalogue/series/13/"
+            val chapterUrl = "/chapter/1/"
+
+            val detailsHtml = """
+                <h1 class="detail-title">Test</h1>
+                <div id="chapters">
+                    <a class="chapter-item" href="$chapterUrl">
+                        <span class="chapter-date">
+                            12 Dec 2026
+                        </span>
+                    </a>
+                </div>
+            """.trimIndent()
+
+            val client = OkHttpClient.Builder()
+                .addInterceptor { chain ->
+
+                    val request = chain.request()
+
+                    assertEquals(
+                        "www.manganimeden.net",
+                        request.url.host
+                    )
+
+                    val html = when (
+                        request.url.encodedPath
+                    ) {
+
+                        "/catalogue/" -> """
+                            <a class="manga-card" href="$series">
+                                <h3 class="manga-title">Test</h3>
+                                <img class="manga-image"
+                                     src="/cover.jpg">
+                            </a>
+                        """.trimIndent()
+
+                        series -> detailsHtml
+
+                        // Legacy URL compatibility, conditional
+                        // on the server resolving that URL.
+                        "/series/test" -> detailsHtml
+
+                        else -> error(
+                            "Unexpected route ${request.url.encodedPath}"
+                        )
+                    }
+
+                    Response.Builder()
+                        .request(request)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body(
+                            html.toResponseBody(
+                                "text/html; charset=utf-8"
+                                    .toMediaType()
+                            )
+                        )
+                        .build()
+                }.build()
+
+            val parser =
+                org.koitharu.kotatsu.parsers.site.mangareader.fr.RevolutionScantrad(
+                    PepperCarrotFrTest.Context(client)
+                )
+
+            val book = parser.getList(
+                0,
+                SortOrder.ALPHABETICAL,
+                MangaListFilter()
+            ).single()
+
+            assertEquals(series, book.url)
+            assertEquals(
+                parser.generateUid("/" + series),
+                book.id
+            )
+
+            assertEquals(
+                MangaParserSource.REVOLUTIONSCANTRAD,
+                book.source
+            )
+
+            val legacyId =
+                parser.generateUid("//series/test")
+
+            val savedBooks = listOf(
+                book,
+                book.copy(url = "/" + series),
+                book.copy(
+                    id = legacyId,
+                    url = "/series/test"
+                ),
+                book.copy(
+                    id = legacyId,
+                    url = "//series/test"
+                )
+            )
+
+            for (saved in savedBooks) {
+
+                val details = parser.getDetails(saved)
+
+                assertEquals(saved.id, details.id)
+                assertEquals(saved.url, details.url)
+
+                val chapter =
+                    requireNotNull(details.chapters).single()
+
+                assertEquals(chapterUrl, chapter.url)
+                assertEquals(1f, chapter.number)
+
+                assertEquals(
+                    parser.generateUid(chapterUrl),
+                    chapter.id
+                )
+
+                assertTrue(chapter.uploadDate > 0)
+            }
+        }
 
 	@Test
 	fun webtoonsFrenchScheduleDistinguishesFridayFromFinished() = runBlocking<Unit> {
