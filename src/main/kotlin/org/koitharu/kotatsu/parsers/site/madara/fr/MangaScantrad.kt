@@ -1,5 +1,6 @@
 package org.koitharu.kotatsu.parsers.site.madara.fr
 
+import org.koitharu.kotatsu.parsers.Broken
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaSourceParser
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -10,6 +11,7 @@ import org.koitharu.kotatsu.parsers.model.MangaParserSource
 import org.koitharu.kotatsu.parsers.site.madara.MadaraParser
 import org.koitharu.kotatsu.parsers.util.*
 
+@Broken("FR: pending reading validation")
 @MangaSourceParser("MANGA_SCANTRAD", "Manga Scantrad", "fr")
 internal class MangaScantrad(context: MangaLoaderContext) :
 	MadaraParser(context, MangaParserSource.MANGA_SCANTRAD, "manga-scantrad.com") {

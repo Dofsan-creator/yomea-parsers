@@ -3,6 +3,7 @@ package org.koitharu.kotatsu.parsers.site.fr
 import okhttp3.HttpUrl
 import org.json.JSONArray
 import org.json.JSONObject
+import org.koitharu.kotatsu.parsers.Broken
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaSourceParser
 import org.koitharu.kotatsu.parsers.config.ConfigKey
@@ -56,6 +57,7 @@ import java.util.TimeZone
  *  - `/api/manga/reader?manga={slug}&chapter={uuid}`: pages of a chapter, plus the whole chapter list.
  * Details and the chapter list come from the RSC payload of `/manga/{slug}`.
  */
+@Broken("FR: pending reading validation")
 @MangaSourceParser("RAIJINSCANS", "Aniverse", "fr")
 internal class Aniverse(context: MangaLoaderContext) :
 	PagedMangaParser(context, MangaParserSource.RAIJINSCANS, pageSize = PAGE_SIZE) {

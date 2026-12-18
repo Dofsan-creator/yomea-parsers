@@ -14,6 +14,7 @@ import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.HttpStatusException
+import org.koitharu.kotatsu.parsers.Broken
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaSourceParser
 import org.koitharu.kotatsu.parsers.config.ConfigKey
@@ -627,6 +628,7 @@ internal abstract class MangaBallParser(
 	@MangaSourceParser("MANGABALL_FI", "Manga Ball (Finnish)", "fi")
 	class Finnish(context: MangaLoaderContext) : MangaBallParser(context, MangaParserSource.MANGABALL_FI, setOf("fi"))
 
+	@Broken("FR: pending reading validation")
 	@MangaSourceParser("MANGABALL_FR", "Manga Ball (French)", "fr")
 	class French(context: MangaLoaderContext) : MangaBallParser(context, MangaParserSource.MANGABALL_FR, setOf("fr"))
 

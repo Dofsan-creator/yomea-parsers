@@ -1,10 +1,12 @@
 package org.koitharu.kotatsu.parsers.site.hotcomics.fr
 
+import org.koitharu.kotatsu.parsers.Broken
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaSourceParser
 import org.koitharu.kotatsu.parsers.model.MangaParserSource
 import org.koitharu.kotatsu.parsers.site.hotcomics.HotComicsParser
 
+@Broken("FR: pending reading validation")
 @MangaSourceParser("TOOMICSFR", "TooMicsFr", "fr")
 internal class TooMicsFr(context: MangaLoaderContext) :
 	HotComicsParser(context, MangaParserSource.TOOMICSFR, "toomics.com/fr") {

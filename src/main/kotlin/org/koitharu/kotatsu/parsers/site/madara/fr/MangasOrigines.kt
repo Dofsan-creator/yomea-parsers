@@ -2,6 +2,7 @@ package org.koitharu.kotatsu.parsers.site.madara.fr
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.nodes.Document
+import org.koitharu.kotatsu.parsers.Broken
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaSourceParser
 import org.koitharu.kotatsu.parsers.config.ConfigKey
@@ -11,6 +12,7 @@ import org.koitharu.kotatsu.parsers.util.*
 import java.io.IOException
 
 /** Mangas Origines moved from Madara to Nuxt. Use only links present in the public HTML. */
+@Broken("FR: pending reading validation")
 @MangaSourceParser("MANGASORIGINES", "Mangas Kaï (Mangas Origines)", "fr")
 internal class MangasOrigines(context: MangaLoaderContext) :
 	SinglePageMangaParser(context, MangaParserSource.MANGASORIGINES) {

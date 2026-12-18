@@ -41,26 +41,23 @@ class FrenchSourcesInventoryTest {
         }
         val expectedFrench = readIds("/audit-fr.txt") + setOf("PEPPER_CARROT_FR", "WIKISOURCE_FR")
         val retired = readIds("/audit-fr-retired.txt")
-        val waitingForReview = setOf(
-            "ANIMESAMA", "BLUESOLO", "SCANMANGA", "JAPSCANSFR",
-            "POSEIDONSCANS", "REVOLUTIONSCANTRAD", "LIRESCAN",
-            "BENTOMANGA", "LEGACY_SCANS", "LINEWEBTOONS_FR",
-            "ASTRALMANGA", "EPSILONSOFT", "NINEMANGA_FR", "EPSILONSCAN",
-        )
+        val validated = setOf("PEPPER_CARROT_FR", "WIKISOURCE_FR")
+        val waitingForReview = expectedFrench - retired - validated
         assertEquals(110, expectedFrench.size)
         assertEquals(64, retired.size)
-        assertEquals(14, waitingForReview.size)
-        assertTrue(retired.intersect(waitingForReview).isEmpty())
-        assertTrue(expectedFrench.containsAll(retired + waitingForReview))
+        assertEquals(44, waitingForReview.size)
+        assertTrue(expectedFrench.containsAll(retired))
+        assertTrue(retired.intersect(validated).isEmpty())
 
         val french = bundle.sources.filter { it.locale.lowercase(Locale.ROOT).split('-', '_').first() == "fr" }
         assertEquals(expectedFrench, french.map { it.name }.toSet(), "French registry changed")
         val expectedBlocked = retired + waitingForReview
         assertEquals(expectedBlocked, french.filter { it.isBroken }.map { it.name }.toSet(),
             "French source eligibility changed without an audit decision")
-        val expectedWorking = expectedFrench - expectedBlocked
-        assertEquals(32, expectedWorking.size)
-        assertEquals(expectedWorking, french.filterNot { it.isBroken }.map { it.name }.toSet())
+        assertEquals(validated, french.filterNot { it.isBroken }.map { it.name }.toSet())
+        for (id in waitingForReview) {
+            assertTrue(requireNotNull(bundle.findSource(id)).isBroken, id)
+        }
         // Catalogue language is registry metadata, not the locale used to parse dates.
         for (id in listOf("LELMANGA", "SCANVF", "JAPSCANSFR", "SCANMANGA")) {
             assertEquals("fr", requireNotNull(bundle.findSource(id)).locale, id)

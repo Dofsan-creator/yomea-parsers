@@ -23,7 +23,6 @@ internal class LinkResolverTest {
 	fun sharedDomainPrefersWorkingSourceWithMatchingLocale() = runTest {
 		val cases = mapOf(
 			"https://www.webtoons.com/en/fantasy/example/list?title_no=123" to MangaParserSource.WEBTOONS_EN,
-			"https://www.webtoons.com/fr/fantasy/example/list?title_no=123" to MangaParserSource.WEBTOONS_FR,
 			"https://www.webtoons.com/de/canvas/example/list?title_no=123" to MangaParserSource.WEBTOONS_DE,
 			"https://m.webtoons.com/zh-hant/fantasy/example/ep-1/viewer?title_no=123" to MangaParserSource.WEBTOONS_ZH,
 			"https://webtoons.com/id/fantasy/example/list?title_no=123" to MangaParserSource.WEBTOONS_ID,
@@ -31,6 +30,15 @@ internal class LinkResolverTest {
 		for ((url, expected) in cases) {
 			Assertions.assertEquals(expected, context.newLinkResolver(url).getSource(), url)
 		}
+	}
+
+	@Test
+	fun suspendedFrenchWebtoonsDoesNotWinSharedDomainResolution() = runTest {
+		val url = "https://www.webtoons.com/fr/fantasy/example/list?title_no=123"
+		val source = requireNotNull(context.newLinkResolver(url).getSource())
+		Assertions.assertTrue(MangaParserSource.WEBTOONS_FR.isBroken)
+		Assertions.assertFalse(source.isBroken)
+		Assertions.assertTrue(source.name.startsWith("WEBTOONS_"))
 	}
 
 	@Test

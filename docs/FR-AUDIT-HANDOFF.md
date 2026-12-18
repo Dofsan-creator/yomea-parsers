@@ -15,19 +15,21 @@ Dépôt : `Dofsan-creator/yomea-parsers`.
 
 ## État exact du registre
 
-110 entrées françaises analysées : 64 retraits, 33 à conserver, 8 migrations signalées, 5 en attente. Les 64 retraits sont désactivés. Parmi les 46 restantes, 32 n'ont pas le drapeau Broken et 14 le portent. Les 32 ne sont pas toutes validées en lecture réelle. Le registre et les drapeaux sont protégés par `FrenchSourcesInventoryTest.reviewedFrenchCatalogueKeepsLanguageAndAvailability`. Modifier le contrat seulement après une décision documentée pour une source.
+110 entrées françaises analysées, dont 64 retraits, 33 à conserver, 8 migrations signalées et 5 en attente. Décision du 18 décembre 2026 après la révision 81a19fc : réserver le catalogue actif aux sources avec preuve de lecture autorisée. Pepper&Carrot et Wikisource conservent leur place sur la base des essais antérieurs. Les 108 entrées marquées @Broken comprennent 64 retraits, 14 entrées déjà bloquées et 30 suspensions temporaires. Une suspension pour validation ne prouve pas une panne. Le registre conserve les identifiants historiques.
+
+Pour lever une suspension, documenter les droits, le catalogue, la recherche si proposée, la fiche et la lecture réelle avant de modifier la ligne concernée et le test FrenchSourcesInventoryTest. Vérifier séparément le masquage dans Android.
 
 | Identifiant | Décision du mainteneur (audit) | État du registre |
 |---|---|---|
-| `HENTAISCANTRADVF` | Migration signalée | Non bloquée |
-| `SUSHISCANFR` | En attente | Non bloquée |
-| `TOOMICSFR` | À conserver | Non bloquée |
+| `HENTAISCANTRADVF` | Migration signalée | Suspendue pour validation |
+| `SUSHISCANFR` | En attente | Suspendue pour validation |
+| `TOOMICSFR` | À conserver | Suspendue pour validation |
 | `LINEWEBTOONS_FR` | À conserver | Bloquée |
-| `MANGAPLUSPARSER_FR` | À conserver | Non bloquée |
+| `MANGAPLUSPARSER_FR` | À conserver | Suspendue pour validation |
 | `PEPPER_CARROT_FR` | À conserver | Non bloquée |
 | `WIKISOURCE_FR` | À conserver | Non bloquée |
-| `WEBTOONS_FR` | À conserver | Non bloquée |
-| `EDSCANLATION` | En attente | Non bloquée |
+| `WEBTOONS_FR` | À conserver | Suspendue pour validation |
+| `EDSCANLATION` | En attente | Suspendue pour validation |
 | `ANIMESAMA` | Migration signalée | Bloquée |
 | `BLUESOLO` | Migration signalée | Bloquée |
 | `LIRESCAN` | En attente | Bloquée |
@@ -40,31 +42,31 @@ Dépôt : `Dofsan-creator/yomea-parsers`.
 | `NINEMANGA_FR` | À conserver | Bloquée |
 | `POSEIDONSCANS` | Migration signalée | Bloquée |
 | `REVOLUTIONSCANTRAD` | Migration signalée | Bloquée |
-| `FMTEAM` | À conserver | Non bloquée |
-| `FURYOSOCIETY` | À conserver | Non bloquée |
-| `HNISCANTRAD` | À conserver | Non bloquée |
-| `LELMANGA` | À conserver | Non bloquée |
-| `LELSCANVF` | À conserver | Non bloquée |
-| `MANGABALL_FR` | À conserver | Non bloquée |
-| `MANGAFIRE_FR` | À conserver | Non bloquée |
-| `MANGAKAWAII` | Migration signalée | Non bloquée |
-| `MANGAMOINS` | À conserver | Non bloquée |
-| `MANGASORIGINES` | À conserver | Non bloquée |
-| `MANGA_SCANTRAD` | À conserver | Non bloquée |
-| `ONISAGA_FR` | À conserver | Non bloquée |
-| `PANTHEONSCAN` | À conserver | Non bloquée |
-| `RAIJINSCANS` | À conserver | Non bloquée |
-| `RIMUSCANS` | À conserver | Non bloquée |
-| `SCANTRADUNION` | À conserver | Non bloquée |
-| `SCANVF` | À conserver | Non bloquée |
-| `SUSHISCAN` | À conserver | Non bloquée |
-| `XCOMIC_FR` | À conserver | Non bloquée |
+| `FMTEAM` | À conserver | Suspendue pour validation |
+| `FURYOSOCIETY` | À conserver | Suspendue pour validation |
+| `HNISCANTRAD` | À conserver | Suspendue pour validation |
+| `LELMANGA` | À conserver | Suspendue pour validation |
+| `LELSCANVF` | À conserver | Suspendue pour validation |
+| `MANGABALL_FR` | À conserver | Suspendue pour validation |
+| `MANGAFIRE_FR` | À conserver | Suspendue pour validation |
+| `MANGAKAWAII` | Migration signalée | Suspendue pour validation |
+| `MANGAMOINS` | À conserver | Suspendue pour validation |
+| `MANGASORIGINES` | À conserver | Suspendue pour validation |
+| `MANGA_SCANTRAD` | À conserver | Suspendue pour validation |
+| `ONISAGA_FR` | À conserver | Suspendue pour validation |
+| `PANTHEONSCAN` | À conserver | Suspendue pour validation |
+| `RAIJINSCANS` | À conserver | Suspendue pour validation |
+| `RIMUSCANS` | À conserver | Suspendue pour validation |
+| `SCANTRADUNION` | À conserver | Suspendue pour validation |
+| `SCANVF` | À conserver | Suspendue pour validation |
+| `SUSHISCAN` | À conserver | Suspendue pour validation |
+| `XCOMIC_FR` | À conserver | Suspendue pour validation |
 | `EPSILONSCAN` | À conserver | Bloquée |
-| `HENTAIORIGINES` | À conserver | Non bloquée |
-| `HENTAIZONE` | À conserver | Non bloquée |
-| `MANGAHUB` | À conserver | Non bloquée |
-| `SCANHENTAIMENU` | À conserver | Non bloquée |
-| `TOONFR` | À conserver | Non bloquée |
+| `HENTAIORIGINES` | À conserver | Suspendue pour validation |
+| `HENTAIZONE` | À conserver | Suspendue pour validation |
+| `MANGAHUB` | À conserver | Suspendue pour validation |
+| `SCANHENTAIMENU` | À conserver | Suspendue pour validation |
+| `TOONFR` | À conserver | Suspendue pour validation |
 
 Les 64 autres identifiants figurent dans `src/test/resources/audit-fr-retired.txt`. Les 108 identifiants historiques figurent dans `audit-fr.txt` ; Pepper&Carrot et Wikisource complètent le total de 110.
 
