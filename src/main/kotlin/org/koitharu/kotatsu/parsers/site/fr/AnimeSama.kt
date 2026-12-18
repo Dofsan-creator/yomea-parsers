@@ -23,15 +23,18 @@ import org.koitharu.kotatsu.parsers.model.SortOrder
 import org.koitharu.kotatsu.parsers.util.generateUid
 import org.koitharu.kotatsu.parsers.util.parseHtml
 import org.koitharu.kotatsu.parsers.util.parseJson
-import org.koitharu.kotatsu.parsers.util.parseRaw
+
 import org.koitharu.kotatsu.parsers.util.toRelativeUrl
 import org.koitharu.kotatsu.parsers.util.urlDecode
 import org.koitharu.kotatsu.parsers.util.urlEncoded
+import org.koitharu.kotatsu.parsers.model.MangaState
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.EnumSet
 
 @MangaSourceParser("ANIMESAMA", "AnimeSama", "fr")
 internal class AnimeSama(context: MangaLoaderContext) :
-	PagedMangaParser(context, source = MangaParserSource.ANIMESAMA, 96) {
+	PagedMangaParser(context, source = MangaParserSource.ANIMESAMA, 48) {
 
 	override val configKeyDomain = ConfigKey.Domain("anime-sama.tv")
 	private val baseUrl = "https://$domain"
@@ -42,63 +45,159 @@ internal class AnimeSama(context: MangaLoaderContext) :
 		.build()
 
 	override val availableSortOrders: Set<SortOrder> = EnumSet.of(
-		SortOrder.UPDATED,
-		SortOrder.ALPHABETICAL,
-	)
+        SortOrder.ADDED,
+        SortOrder.ALPHABETICAL,
+        SortOrder.RELEVANCE,
+        SortOrder.NEWEST,
+        SortOrder.NEWEST_ASC,
+        SortOrder.RATING,
+    )
 
-	override val filterCapabilities = MangaListFilterCapabilities(
-		isSearchSupported = true,
-		isSearchWithFiltersSupported = true,
-		isMultipleTagsSupported = true,
-	)
+    override val filterCapabilities = MangaListFilterCapabilities(
+        isSearchSupported = true,
+        isSearchWithFiltersSupported = true,
+        isMultipleTagsSupported = true,
+        isTagsExclusionSupported = true,
+    )
 
-	override suspend fun getFilterOptions(): MangaListFilterOptions {
-		val doc = webClient.httpGet("$baseUrl/catalogue").parseHtml()
-		val genres = doc.select("#genreList label.filter-checkbox-item").mapNotNull { labelElement ->
-			val input = labelElement.selectFirst("input.filter-checkbox[name=\"genre[]\"]") ?: return@mapNotNull null
-			val spanElement = labelElement.selectFirst("span") ?: return@mapNotNull null
-			val labelText = spanElement.text()
-			val value = input.attr("value")
-			MangaTag(
-				key = value,
-				title = labelText,
-				source = source,
-			)
-		}.toSet()
+    private val stateKeys = mapOf(
+        MangaState.ONGOING to "En cours",
+        MangaState.FINISHED to "Termin\u00e9",
+    )
 
-		return MangaListFilterOptions(
-			availableTags = genres,
-		)
-	}
+    private val listMutex = Mutex()
 
-	override suspend fun getListPage(page: Int, order: SortOrder, filter: MangaListFilter): List<Manga> {
-		val url = buildListUrl(page, order, filter)
-		val doc = webClient.httpGet(url).parseHtml()
-		return parseCataloguePage(doc)
-	}
+    private val lastPages =
+        LinkedHashMap<String, Int>()
 
-	private fun buildListUrl(page: Int, order: SortOrder, filter: MangaListFilter): HttpUrl {
-		return "$baseUrl/catalogue/".toHttpUrl().newBuilder()
-			.addQueryParameter("type[]", "Scans")
-			.apply {
-				// Add search parameter (empty if no query)
-				addQueryParameter("search", filter.query ?: "")
+    override suspend fun getFilterOptions(): MangaListFilterOptions {
+        val doc = webClient.httpGet("$baseUrl/catalogue/").parseHtml()
 
-				// Add genre filters
-				filter.tags.forEach { tag ->
-					addQueryParameter("genre[]", tag.key)
-				}
+        val genres = doc.select("input[name=\"genre[]\"]")
+            .mapNotNull { input ->
+                val value = input.attr("value").trim()
+                if (value.isBlank()) {
+                    return@mapNotNull null
+                }
 
-				// Add page parameter (only if not page 1)
-				if (page > 1) {
-					addQueryParameter("page", page.toString())
-				}
-			}
-			.build()
-	}
+                MangaTag(
+                    key = value,
+                    title = value,
+                    source = source,
+                )
+            }
+            .toSet()
 
-	private fun parseCataloguePage(doc: Document): List<Manga> {
-		return doc.select("a.as-carte-lien:has(.as-badge-scan)").mapNotNull { element ->
+        return MangaListFilterOptions(
+            availableTags = genres,
+            availableStates = stateKeys.keys,
+        )
+    }
+
+    override suspend fun getListPage(
+        page: Int,
+        order: SortOrder,
+        filter: MangaListFilter,
+    ): List<Manga> = listMutex.withLock {
+        val key = buildListUrl(1, order, filter).toString()
+
+        if (page == 1) {
+            lastPages.remove(key)
+        }
+
+        val lastPage = lastPages[key]
+
+        if (lastPage != null && page > lastPage) {
+            return@withLock emptyList()
+        }
+
+        val url = buildListUrl(page, order, filter)
+        val doc = webClient.httpGet(url).parseHtml()
+        val result = parseCataloguePage(doc)
+            .distinctBy { it.id }
+
+        val hasNext = doc.select("a[href*=page=]")
+            .any { link ->
+                val target = link.absUrl("href")
+
+                runCatching {
+                    target.toHttpUrl()
+                        .queryParameter("page")
+                        ?.toIntOrNull() == page + 1
+                }.getOrDefault(false)
+            }
+
+        if (!hasNext || result.isEmpty()) {
+            lastPages[key] = page
+        }
+
+        while (lastPages.size > 32) {
+            lastPages.remove(lastPages.keys.first())
+        }
+
+        result
+    }
+
+    private fun buildListUrl(
+        page: Int,
+        order: SortOrder,
+        filter: MangaListFilter,
+    ): HttpUrl {
+        val simpleSearch = !filter.query.isNullOrBlank() &&
+            !filter.hasNonSearchOptions()
+
+        if (simpleSearch) {
+            return "$baseUrl/catalogue/".toHttpUrl()
+                .newBuilder()
+                .addQueryParameter("type[]", "Scans")
+                .addQueryParameter("search", filter.query)
+                .apply {
+                    if (page > 1) {
+                        addQueryParameter("page", page.toString())
+                    }
+                }
+                .build()
+        }
+
+        val sort = when (order) {
+            SortOrder.ALPHABETICAL -> "titre"
+            SortOrder.RELEVANCE -> "pertinence"
+            SortOrder.NEWEST -> "recent"
+            SortOrder.NEWEST_ASC -> "ancien"
+            SortOrder.RATING -> "note"
+            else -> "ajout"
+        }
+
+        return "$baseUrl/catalogue/".toHttpUrl().newBuilder()
+            .addQueryParameter("type[]", "Scans")
+            .addQueryParameter("type[]", "Webtoon")
+            .addQueryParameter("tri", sort)
+            .apply {
+                filter.query?.takeIf { it.isNotBlank() }?.let {
+                    addQueryParameter("search", it)
+                }
+
+                filter.tags.sortedBy { it.key }.forEach {
+                    addQueryParameter("genre[]", it.key)
+                }
+
+                filter.tagsExclude.sortedBy { it.key }.forEach {
+                    addQueryParameter("genre_ex[]", it.key)
+                }
+
+                filter.states.sortedBy { it.name }.forEach {
+                    stateKeys[it]?.let { value ->
+                        addQueryParameter("current[]", value)
+                    }
+                }
+
+                addQueryParameter("page", page.toString())
+            }
+            .build()
+    }
+
+private fun parseCataloguePage(doc: Document): List<Manga> {
+		return doc.select("a.as-carte-lien:has(.as-badge-scan), a.as-carte-lien:has(.as-badge-webtoon)").mapNotNull { element ->
 			val a = element
 			val title = element.selectFirst("h3.as-carte-titre")?.text() ?: return@mapNotNull null
 			val cover = element.selectFirst(".as-carte-image img")?.attr("src") ?: return@mapNotNull null
@@ -203,7 +302,7 @@ val alternativeTitles = doc.selectFirst("#titreAlter")
 			}
 			.toSet()
 
-		val chapters = parseChapters(manga.url, title)
+		val chapters = parseChapters(manga.url, doc)
 		return manga.copy(
 			title = normalizeTitle(title),
 			description = description ?: manga.description,
@@ -214,84 +313,103 @@ altTitles = manga.altTitles + alternativeTitles,
 		)
 	}
 
-	private suspend fun parseChapters(mangaUrl: String, mangaTitle: String): List<MangaChapter> {
-		return try {
-			val subDoc = webClient.httpGet("$baseUrl$mangaUrl/scan/vf").parseHtml()
-			parseChapterListFromJs(subDoc).ifEmpty {
-				parseChaptersFromJsonApi(mangaUrl, mangaTitle)
-			}
-		} catch (_: Exception) {
-			parseChaptersFromJsonApi(mangaUrl, mangaTitle)
-		}
-	}
+    private data class ScanEdition(
+        val name: String,
+        val path: String,
+    )
 
-	private suspend fun parseChapterListFromJs(doc: Document): List<MangaChapter> {
-		val title = doc.selectFirst("#titreOeuvre")?.text().orEmpty()
-		val chapterUrlBuilder = doc.baseUri().toHttpUrl()
-			.newBuilder()
-			.query(null)
-			.addPathSegment("episodes.js")
-			.addQueryParameter("title", title)
+    private fun extractEditions(doc: Document): List<ScanEdition> {
+        val pattern = Regex(
+            """panneauScan\s*\(\s*"([^"]+)"\s*,\s*"(scan(?:_[a-zA-Z0-9_-]+)?/vf/?)"\s*\)"""
+        )
 
-		val jsContent = webClient.httpGet(chapterUrlBuilder.build()).parseRaw()
-		val episodeNumbers = Regex("""eps(\d+)""").findAll(jsContent)
-			.mapNotNull { it.groupValues[1].toIntOrNull() }
-			.distinct()
-			.sorted()
-			.toList()
+        return doc.select("script")
+            .flatMap { script ->
+                pattern.findAll(script.data()).map { match ->
+                    ScanEdition(
+                        name = match.groupValues[1],
+                        path = match.groupValues[2].trimEnd('/'),
+                    )
+                }.toList()
+            }
+            .filterNot { it.name.equals("nom", ignoreCase = true) }
+            .distinctBy { it.path }
+    }
 
-		return episodeNumbers.mapIndexed { index, number ->
-			val chapterId = index + 1
-			val url = chapterUrlBuilder
-				.addQueryParameter("id", chapterId.toString())
-				.build()
-				.toString()
-				.removePrefix("https://$domain")
+    private suspend fun parseChapters(
+        mangaUrl: String,
+        doc: Document,
+    ): List<MangaChapter> {
+        val editions = extractEditions(doc).ifEmpty {
+            listOf(ScanEdition("Scans", "scan/vf"))
+        }
 
-			MangaChapter(
-				id = generateUid(url),
-				title = "Chapitre $number",
-				number = number.toFloat(),
-				volume = 0,
-				url = url,
-				scanlator = null,
-				uploadDate = 0,
-				branch = null,
-				source = source,
-			)
-		}
-	}
+        val chapters = mutableListOf<MangaChapter>()
 
-	private suspend fun parseChaptersFromJsonApi(
-		mangaUrl: String,
-		mangaTitle: String
-	): List<MangaChapter> {
-		val chapterInfoUrl =
-			"$baseUrl/s2/scans/get_nb_chap_et_img.php?oeuvre=${mangaTitle.urlEncoded()}"
+        for (edition in editions) {
+            val readerUrl =
+                "$baseUrl${mangaUrl.trimEnd('/')}/${edition.path}/"
 
-		return try {
-			val chapterInfo = webClient.httpGet(chapterInfoUrl).parseJson()
-			chapterInfo.keys().asSequence()
-				.mapNotNull { it.toIntOrNull() }
-				.sorted()
-				.map { chapterNumber ->
-					val dataUrl = "$mangaUrl#${mangaTitle.urlEncoded()}#$chapterNumber"
-					MangaChapter(
-						id = generateUid(dataUrl),
-						title = "Chapitre $chapterNumber",
-						number = chapterNumber.toFloat(),
-						volume = 0,
-						url = dataUrl,
-						scanlator = null,
-						uploadDate = 0,
-						branch = null,
-						source = source,
-					)
-				}.toList()
-		} catch (_: Exception) {
-			emptyList()
-		}
-	}
+            val reader = webClient.httpGet(readerUrl).parseHtml()
+
+            val readerTitle = reader.selectFirst("#titreOeuvre")
+                ?.html()
+                ?.takeIf { it.isNotBlank() }
+                ?: continue
+
+            chapters.addAll(
+                parseChaptersFromJsonApi(
+                    mangaUrl,
+                    readerTitle,
+                    edition.name.takeIf { editions.size > 1 },
+                )
+            )
+        }
+
+        return chapters.distinctBy { it.id }
+    }
+
+    private suspend fun parseChaptersFromJsonApi(
+        mangaUrl: String,
+        mangaTitle: String,
+        edition: String?,
+    ): List<MangaChapter> {
+        val chapterInfoUrl =
+            "$baseUrl/s2/scans/get_nb_chap_et_img.php"
+                .toHttpUrl()
+                .newBuilder()
+                .addQueryParameter("oeuvre", mangaTitle)
+                .build()
+
+        val chapterInfo =
+            webClient.httpGet(chapterInfoUrl).parseJson()
+
+        if (chapterInfo.has("error")) {
+            return emptyList()
+        }
+
+        return chapterInfo.keys().asSequence()
+            .mapNotNull { it.toIntOrNull() }
+            .filter { chapterInfo.optInt(it.toString()) > 0 }
+            .sorted()
+            .map { chapterNumber ->
+                val dataUrl =
+                    "$mangaUrl#${mangaTitle.urlEncoded()}#$chapterNumber"
+
+                MangaChapter(
+                    id = generateUid(dataUrl),
+                    title = "Chapitre $chapterNumber",
+                    number = chapterNumber.toFloat(),
+                    volume = 0,
+                    url = dataUrl,
+                    scanlator = null,
+                    uploadDate = 0,
+                    branch = edition,
+                    source = source,
+                )
+            }
+            .toList()
+    }
 
 	override suspend fun getPages(chapter: MangaChapter): List<MangaPage> {
 		val encodedTitle = extractEncodedTitle(chapter.url) ?: return emptyList()
