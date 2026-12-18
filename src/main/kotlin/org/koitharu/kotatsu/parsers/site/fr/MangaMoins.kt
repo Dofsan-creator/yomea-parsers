@@ -28,11 +28,17 @@ internal class MangaMoins(context: MangaLoaderContext) :
 
     override val configKeyDomain = ConfigKey.Domain("mangamoins.com")
     override val availableSortOrders: Set<SortOrder> = EnumSet.of(SortOrder.UPDATED)
-    override val filterCapabilities = MangaListFilterCapabilities()
+    override val filterCapabilities = MangaListFilterCapabilities(
+        isSearchSupported = true,
+        isAuthorSearchSupported = true,
+        isSearchWithFiltersSupported = true,
+    )
 
     override suspend fun getFilterOptions(): MangaListFilterOptions = MangaListFilterOptions()
 
     override suspend fun getList(order: SortOrder, filter: MangaListFilter): List<Manga> {
+        val query = filter.query.orEmpty().trim().replace('’', '\'')
+        val author = filter.author.orEmpty().trim()
         return listOf(
             Manga(
                 id = generateUid("OP"),
@@ -104,7 +110,10 @@ internal class MangaMoins(context: MangaLoaderContext) :
                 authors = setOf("Kamome Shirahama"),
                 source = source,
             )
-        )
+        ).filter { manga ->
+            manga.title.contains(query, ignoreCase = true) &&
+                (author.isEmpty() || manga.authors.any { it.contains(author, ignoreCase = true) })
+        }
     }
 
     override suspend fun getDetails(manga: Manga): Manga {

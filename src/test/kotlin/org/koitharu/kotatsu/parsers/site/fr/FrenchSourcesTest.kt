@@ -45,6 +45,23 @@ class FrenchSourcesTest {
 	)
 
 	@Test
+	fun mangaMoinsFiltersLocalTitlesAndAuthors() = runBlocking<Unit> {
+		val parser = MangaMoins(context { error("Local search contacted the network") })
+		suspend fun search(query: String, author: String = "") =
+			parser.getList(0, SortOrder.UPDATED, MangaListFilter(query = query, author = author))
+		val all = search("")
+		assertEquals(listOf("OP", "LCDL", "JKM", "OPC", "LDS"), all.map { it.url })
+		assertTrue(parser.filterCapabilities.isSearchSupported)
+		assertTrue(parser.filterCapabilities.isAuthorSearchSupported)
+		assertEquals(listOf("OP", "OPC"), search(" one PIECE ", "oda").map { it.url })
+		assertEquals(all[1].id, search("L’Apothicaire", "nekokurage").single().id)
+		assertEquals(all[1].id, search("", "Nanao").single().id)
+		assertTrue(search("one piece", "Nanao").isEmpty())
+		assertTrue(search("introuvable").isEmpty())
+		assertTrue(parser.source.isBroken)
+	}
+
+	@Test
 	fun mangaDexFrenchMetadataAndAttributionContract() = runBlocking<Unit> {
 		// Synthetic metadata only: no request is sent to a provider and no real chapters are fetched.
 		val mangaId = "00000000-0000-4000-8000-000000000001"

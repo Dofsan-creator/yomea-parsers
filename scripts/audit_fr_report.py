@@ -9,6 +9,7 @@ import re
 import xml.etree.ElementTree as ET
 
 FIXTURES = {
+    "MANGAMOINS": ("mangaMoinsFiltersLocalTitlesAndAuthors",),
     "PEPPER_CARROT_FR": ("frenchEditionOrderCreditsAndSearch", "incompleteEpisodeCannotBeSaved"),
     "WIKISOURCE_FR": ("curatedCatalogueAndReadingContract", "apiErrorDoesNotBecomeAnEmptyBook"),
     "LIRESCAN": ("catalogueSearchDetailsAndPages", "neverUsesScriptOrBlankPageAsImage", "preservesPageOrderAndDecodesEscapes"),

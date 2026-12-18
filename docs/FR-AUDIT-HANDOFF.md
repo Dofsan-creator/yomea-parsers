@@ -72,6 +72,8 @@ Les 64 autres identifiants figurent dans `src/test/resources/audit-fr-retired.tx
 
 ## Preuves déjà acquises
 
+- 18 décembre 2026, 01 h 06 UTC, révision `c81da00` — deux essais réseau réussis en local. Pepper&Carrot a passé le contrôle de la couverture et des pages des deux premiers épisodes. Wikisource a renvoyé les quatre textes sélectionnés. Rapport local `build/reports/live-c81da00`. Aucun essai Android.
+
 - Reprise du 18 décembre 2026 (UTC) à partir de `e63303f`, [CI réussie](https://github.com/Dofsan-creator/yomea-parsers/actions/runs/50192105208). Les filtres des deux sources libres ont passé cette CI.
 - Wikisource FR (`1a763a9`) — échec reproduit sur les liens publics, puis résolution locale des quatre œuvres avec leurs clés et chapitres du catalogue. Après correction, 35 tests réussis, 3 ignorés et contrôle DEX réussi.
 - Pepper&Carrot FR — les liens de l’ancienne archive et de l’archive actuelle retrouvent la même fiche avec ses crédits, son identifiant historique et ses chapitres. Après correction, 36 tests réussis, 3 ignorés et contrôle DEX réussi. Ces deux contrôles locaux portent sur les liens des fiches, avec données simulées pour Pepper&Carrot. Aucun nouvel essai réseau ou Android.
@@ -94,7 +96,7 @@ Les 64 autres identifiants figurent dans `src/test/resources/audit-fr-retired.tx
 | LIRESCAN, LEGACY_SCANS | Fermeture/continuité non établie ; pas de réactivation sans preuve. |
 | WEBTOON | LINEWEBTOONS_FR est une ancienne variante bloquée du même fournisseur que WEBTOONS_FR ; pas de doublon à réactiver. Le code partagé contient un paramètre de locale littéral à examiner séparément. |
 | LELMANGA, SCANVF, JAPSCANSFR, SCANMANGA | Le registre est français et le parseur utilise Locale.ENGLISH pour les dates. Les essais JVM sur exemples synthétiques confirment que les formats anglais nécessitent la locale anglaise. Vérifier le format réel avant correction ; ne pas remplacer aveuglément. |
-| MANGAMOINS | Catalogue de cinq entrées/couvertures en dur ; une liste non vide ne prouve pas l'accès réseau. Recherche non déclarée. |
+| MANGAMOINS | Recherche locale par titre et auteur sur les cinq entrées fixes. Le test contrôle les identifiants et les résultats sans réseau. Source suspendue, accès et lecture à valider. |
 | FURYOSOCIETY | Recherche non prise en charge. |
 | TOOMICSFR | Domaine configuré avec chemin de langue ; le résolveur partagé compare les hôtes sans ce chemin. Recherche non prise en charge. Examiner sans modifier les autres langues. |
 | ONISAGA_FR, SUSHISCAN | Paramètre Cloudflare spécifique déclaré actif par défaut ; ne prouve pas son fonctionnement. |
