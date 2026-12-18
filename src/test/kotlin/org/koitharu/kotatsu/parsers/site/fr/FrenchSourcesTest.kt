@@ -48,6 +48,16 @@ class FrenchSourcesTest {
 	)
 
 	@Test
+	fun mangaKawaiiPreservesAlternativeTitles() = runBlocking<Unit> {
+		val parser = MangaKawaii(context { path ->
+			if (path == "/manga-list") """<div class="media-thumbnail"><a href="/manga/test">Test</a></div>"""
+			else """<span itemprop="alternativeHeadline">Premier</span><span itemprop="alternativeHeadline">Second</span>"""
+		})
+		val book = parser.getList(0, SortOrder.ALPHABETICAL, MangaListFilter()).single()
+		assertEquals(setOf("Premier", "Second"), parser.getDetails(book).altTitles)
+	}
+
+	@Test
 	fun webtoonsFrenchScheduleDistinguishesFridayFromFinished() = runBlocking<Unit> {
 		var schedule = "TOUS LES VENDREDIS"
 		val ctx = context(allowComics = true) { path ->

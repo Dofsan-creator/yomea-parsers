@@ -104,10 +104,7 @@ internal class MangaKawaii(context: MangaLoaderContext) :
 		val author = doc.select("a[href*=author]").textOrNull()
 		manga.copy(
 			description = doc.selectFirst("dd.text-justify.text-break")?.html(),
-			altTitles = setOfNotNull(
-				doc.select("span[itemprop*=alternativeHeadline]").joinToString { ", " }
-					.nullIfEmpty(),
-			),
+			altTitles = doc.select("span[itemprop*=alternativeHeadline]").mapNotNullToSet { it.textOrNull() },
 			authors = setOfNotNull(author),
 			state = when (doc.selectFirst("span.badge.bg-success.text-uppercase")?.text()) {
 				"En Cours" -> MangaState.ONGOING
