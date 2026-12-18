@@ -22,10 +22,10 @@ internal class LireScanFlowUtilsTest {
 	fun catalogueSearchDetailsAndPages() = runTest {
 		val context = TestContext { path ->
 			when (path) {
-				"/", "/index.php" -> """<div class="sect__content grid-items"><div class="item-poster">
-					<a href="/work"><img src="/cover.jpg"></a><span class="item-poster__title">Orbite</span>
+				"/" -> """<div class="bs"><div class="bsx">
+					<a href="/manga/work/" title="Orbite"><img src="/cover.jpg"></a>
 					</div></div>"""
-				"/work" -> """<ul class="pmovie__list"><li>Genre: Aventure</li><li>Status: En cours</li>
+				"/manga/work/" -> """<ul class="pmovie__list"><li>Genre: Aventure</li><li>Status: En cours</li>
 					<li><div class="chapter"><a href="/chapter">Orbite 1</a><p>01-12-2026</p></div></li></ul>"""
 				"/chapter" -> """<script>const manga = {chapter1: ["https://images.example/1.png", "https://images.example/2.png"]};</script>"""
 				else -> error("Unexpected path $path")

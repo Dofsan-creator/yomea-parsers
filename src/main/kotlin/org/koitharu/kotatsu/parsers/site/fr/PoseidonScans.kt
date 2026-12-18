@@ -153,18 +153,68 @@ internal class PoseidonScans(context: MangaLoaderContext) :
 	}
 
 	private fun extractFullMangaListFromDocument(doc: Document): List<MangaCache> {
-		val pageData = extractNextJsPageData(doc)
+        val jsonResults = runCatching {
+                val pageData = extractNextJsPageData(doc)
 
-		val mangasArray = pageData?.let {
-			it.optJSONArray("mangas") ?: it.optJSONArray("series") ?: it.optJSONObject("initialData")
-				?.optJSONArray("mangas") ?: it.optJSONObject("initialData")?.optJSONArray("series")
-		} ?: return emptyList()
+                val mangasArray = pageData?.let {
+                        it.optJSONArray("mangas")
+                                ?: it.optJSONArray("series")
+                                ?: it.optJSONObject("initialData")?.optJSONArray("mangas")
+                                ?: it.optJSONObject("initialData")?.optJSONArray("series")
+                }
 
-		return mangasArray.mapJSON { parseMangaDetailsFromJson(it) }
+                mangasArray?.mapJSON { parseMangaDetailsFromJson(it) }
+                        ?: emptyList()
+        }.getOrDefault(emptyList())
 
-	}
+        if (jsonResults.isNotEmpty()) {
+                return jsonResults.distinctBy { it.manga.id }
+        }
 
-	private fun parseMangaDetailsFromJson(mangaJson: JSONObject): MangaCache {
+        return doc.select("a[href^=/serie/]").mapNotNull { a ->
+                val slug = a.attr("href")
+                        .substringAfter("/serie/")
+                        .substringBefore("/")
+                        .substringBefore("?")
+
+                if (slug.isBlank()) return@mapNotNull null
+
+                val title = a.selectFirst("h2")?.text()?.trim()
+                        ?: return@mapNotNull null
+
+                if (title.isBlank()) return@mapNotNull null
+
+                val url = "/serie/$slug"
+
+                val cover = a.selectFirst("img[alt]:not([alt=''])")
+                        ?.absUrl("src")
+                        ?.takeIf { it.isNotBlank() }
+                        ?: "https://$domain/api/covers/$slug.webp"
+
+                val manga = Manga(
+                        id = generateUid(url),
+                        title = title,
+                        altTitles = emptySet(),
+                        url = url,
+                        publicUrl = url.toAbsoluteUrl(domain),
+                        rating = RATING_UNKNOWN,
+                        contentRating = null,
+                        coverUrl = cover,
+                        tags = emptySet(),
+                        state = null,
+                        authors = emptySet(),
+                        source = source,
+                )
+
+                MangaCache(
+                        manga = manga,
+                        viewCount = 0,
+                        type = ContentType.MANGA,
+                        latestChapterDate = 0L,
+                )
+        }.distinctBy { it.manga.id }
+}
+private fun parseMangaDetailsFromJson(mangaJson: JSONObject): MangaCache {
 		val slug = mangaJson.getString("slug")
 		val url = "/serie/$slug"
 		val coverUrl = "https://$domain/api/covers/$slug.webp"

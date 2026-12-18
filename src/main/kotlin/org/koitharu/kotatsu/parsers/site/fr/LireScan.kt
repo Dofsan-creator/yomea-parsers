@@ -31,56 +31,59 @@ internal class LireScan(context: MangaLoaderContext) : PagedMangaParser(context,
 	}
 
 	override suspend fun getListPage(page: Int, order: SortOrder, filter: MangaListFilter): List<Manga> {
-		val doc = when {
-			!filter.query.isNullOrEmpty() -> {
-				if (page > 1) {
-					return emptyList()
-				}
-				val q = filter.query.urlEncoded().replace("%20", "+")
-				val post = "do=search&subaction=search&search_start=0&full_search=0&result_from=1&story=$q"
-				webClient.httpPost("https://$domain/index.php?do=search", post).parseHtml()
-			}
+        val url = buildString {
+                append("https://")
+                append(domain)
+                append('/')
 
-			else -> {
-				val url = buildString {
-					append("https://")
-					append(domain)
+                if (page > 1) {
+                        append("page/")
+                        append(page)
+                        append('/')
+                }
 
-					filter.tags.oneOrThrowIfMany()?.let {
-						append("/manga/")
-						append(it.key)
-					}
+                if (!filter.query.isNullOrEmpty()) {
+                        append("?s=")
+                        append(filter.query.urlEncoded())
+                }
+        }
 
-					if (page > 1) {
-						append("/page/")
-						append(page)
-						append('/')
-					}
-				}
-				webClient.httpGet(url).parseHtml()
-			}
-		}
+        val doc = webClient.httpGet(url).parseHtml()
 
-		return doc.select("div.sect__content.grid-items div.item-poster").map { div ->
-			val href = div.selectFirstOrThrow("a").attrAsRelativeUrl("href")
-			Manga(
-				id = generateUid(href),
-				title = div.select(".item-poster__title").text(),
-				altTitles = emptySet(),
-				url = href,
-				publicUrl = href.toAbsoluteUrl(domain),
-				rating = div.selectFirst(".item__rating")?.ownText()?.replace(',', '.')?.toFloatOrNull()?.div(10f) ?: RATING_UNKNOWN,
-				contentRating = null,
-				coverUrl = div.selectFirstOrThrow("img").attrAsAbsoluteUrl("src"),
-				tags = setOf(),
-				state = null,
-				authors = emptySet(),
-				source = source,
-			)
-		}
-	}
+        return doc.select(".bsx").mapNotNull { div ->
+                val a = div.selectFirst("a[href*=/manga/]")
+                        ?: return@mapNotNull null
 
-	override suspend fun getDetails(manga: Manga): Manga {
+                val href = a.attrAsRelativeUrl("href")
+
+                val title = a.attr("title").trim()
+                        .ifEmpty { div.select(".tt").text().trim() }
+
+                if (title.isBlank()) return@mapNotNull null
+
+                val image = div.selectFirst("img")
+                        ?: return@mapNotNull null
+
+                Manga(
+                        id = generateUid(href),
+                        title = title,
+                        altTitles = emptySet(),
+                        url = href,
+                        publicUrl = href.toAbsoluteUrl(domain),
+                        rating = div.selectFirst(".numscore")
+                                ?.text()?.replace(',', '.')
+                                ?.toFloatOrNull()?.div(10f)
+                                ?: RATING_UNKNOWN,
+                        contentRating = null,
+                        coverUrl = image.attrAsAbsoluteUrl("src"),
+                        tags = emptySet(),
+                        state = null,
+                        authors = emptySet(),
+                        source = source,
+                )
+        }.distinctBy { it.id }
+}
+override suspend fun getDetails(manga: Manga): Manga {
 		val root = webClient.httpGet(manga.url.toAbsoluteUrl(domain)).parseHtml()
 		val dateFormat = SimpleDateFormat("dd-MM-yyyy", Locale.FRANCE)
 		val author = root.select("ul.pmovie__list li:contains(Artist(s):)").text()
@@ -106,7 +109,44 @@ internal class LireScan(context: MangaLoaderContext) : PagedMangaParser(context,
 				},
 			authors = setOfNotNull(author),
 			description = root.selectFirst("div.pmovie__text")?.html(),
-			chapters = root.select("ul li div.chapter")
+			chapters = root.select("#chapterlist li[data-num]")
+    .mapNotNull { row ->
+        val a = row.selectFirst(".eph-num a[href]")
+            ?: return@mapNotNull null
+
+        val number = row.attr("data-num")
+            .replace(',', '.')
+            .toFloatOrNull()
+            ?: return@mapNotNull null
+
+        val href = a.attrAsRelativeUrl("href")
+
+        val dateText = row.selectFirst(".chapterdate")
+            ?.text()?.trim()
+
+        val modernDateFormat = SimpleDateFormat(
+            "MMMM d, yyyy", Locale.FRANCE
+        ).apply {
+            isLenient = false
+        }
+
+        MangaChapter(
+            id = generateUid(href),
+            title = row.selectFirst(".chapternum")
+                ?.text()?.takeIf { it.isNotBlank() }
+                ?: "Chapitre $number",
+            number = number,
+            volume = 0,
+            url = href,
+            scanlator = null,
+            uploadDate = modernDateFormat.parseSafe(dateText),
+            branch = null,
+            source = source,
+        )
+    }.distinctBy { it.id }
+    .sortedBy { it.number }
+    .ifEmpty {
+        root.select("ul li div.chapter")
 				.mapChapters(reversed = true) { i, div ->
 					val a = div.selectFirstOrThrow("a")
 					val href = a.attrAsRelativeUrl("href")
@@ -123,6 +163,7 @@ internal class LireScan(context: MangaLoaderContext) : PagedMangaParser(context,
 						branch = null,
 						source = source,
 					)
+                }
 				},
 		)
 	}

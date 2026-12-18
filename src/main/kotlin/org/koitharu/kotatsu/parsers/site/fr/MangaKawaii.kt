@@ -44,9 +44,9 @@ internal class MangaKawaii(context: MangaLoaderContext) :
 			append(domain)
 			when {
 				!filter.query.isNullOrEmpty() -> {
-					append("/search?query=")
+					append("/recherche?q=")
 					append(filter.query.urlEncoded())
-					append("&search_type=manga&page=")
+					append("&page=")
 					append(page)
 				}
 
@@ -57,7 +57,7 @@ internal class MangaKawaii(context: MangaLoaderContext) :
 					}
 
 					if (order == SortOrder.ALPHABETICAL) {
-						append("/manga-list")
+						append("/mangas")
 						filter.tags.oneOrThrowIfMany()?.let {
 							append("/category/")
 							append(it.key)
@@ -72,17 +72,19 @@ internal class MangaKawaii(context: MangaLoaderContext) :
 		}
 
 		val doc = webClient.httpGet(url).parseHtml()
-		return doc.select("li.section__list-group-item").ifEmpty {
-			doc.select("div.media-thumbnail")
-		}.map { div ->
-			val a = div.selectFirstOrThrow("a")
-			val href = a.attrAsRelativeUrl("href")
+		return doc.select("a.mk-card[href*=/manga/]").mapNotNull { div ->
+                        val a = div
+                        val href = a.attrAsRelativeUrl("href")
+                        val image = div.selectFirst("img[alt]:not([alt=''])")
+                                ?: return@mapNotNull null
+                        val title = image.attr("alt").trim()
+                        if (title.isBlank()) return@mapNotNull null
 			Manga(
 				id = generateUid(href),
 				url = href,
 				publicUrl = href.toAbsoluteUrl(div.host ?: domain),
-				coverUrl = div.selectFirst("img")?.src() ?: a.attrAsAbsoluteUrlOrNull("data-bg"),
-				title = div.selectFirst("h4, .media-thumbnail__name")?.text().orEmpty(),
+				coverUrl = image.src(),
+				title = title,
 				altTitles = emptySet(),
 				rating = RATING_UNKNOWN,
 				tags = emptySet(),
@@ -98,7 +100,35 @@ internal class MangaKawaii(context: MangaLoaderContext) :
 	override suspend fun getDetails(manga: Manga): Manga = coroutineScope {
 		val doc = webClient.httpGet(manga.url.toAbsoluteUrl(domain)).parseHtml()
 		val firstChapter = doc.selectFirst("tr[class*='volume-'] a")?.attr("href")
-		val chaptersDeferred = async { loadChapters(firstChapter) }
+		val chaptersDeferred = async {
+    val chapters = doc.select(".ch-row[data-number]").mapNotNull { row ->
+        val a = row.selectFirst("a.ch-num[href]")
+            ?: return@mapNotNull null
+
+        val number = row.attr("data-number")
+            .replace(',', '.')
+            .toFloatOrNull()
+            ?: return@mapNotNull null
+
+        val url = a.attrAsRelativeUrl("href")
+
+        MangaChapter(
+            id = generateUid(url),
+            title = row.selectFirst(".ch-title")
+                ?.text()?.takeIf { it.isNotBlank() }
+                ?: a.text(),
+            number = number,
+            volume = 0,
+            url = url,
+            scanlator = null,
+            uploadDate = 0L,
+            branch = null,
+            source = source,
+        )
+    }.distinctBy { it.id }.sortedBy { it.number }
+
+    chapters.ifEmpty { loadChapters(firstChapter) }
+}
 		val author = doc.select("a[href*=author]").textOrNull()
 		manga.copy(
 			description = doc.selectFirst("dd.text-justify.text-break")?.html(),

@@ -56,9 +56,51 @@ class FrenchSourcesTest {
 	)
 
 	@Test
-	fun mangaKawaiiPreservesAlternativeTitles() = runBlocking<Unit> {
+	fun mangaKawaiiModernChapterMetadata() = runBlocking<Unit> {
+    val parser = MangaKawaii(context { path ->
+        when (path) {
+            "/mangas" -> """
+                <a class="mk-card" href="/manga/test">
+                    <img src="/cover.jpg" alt="Test">
+                </a>
+            """
+            "/manga/test" -> """
+                <div class="ch-row" data-number="2">
+                    <a class="ch-num" href="/manga/test/2">Ch. 2</a>
+                    <p class="ch-title">Deux</p>
+                </div>
+                <div class="ch-row" data-number="1.5">
+                    <a class="ch-num" href="/manga/test/1.5">Ch. 1.5</a>
+                    <p class="ch-title">Bonus</p>
+                </div>
+                <div class="ch-row" data-number="1">
+                    <a class="ch-num" href="/manga/test/1">Ch. 1</a>
+                    <p class="ch-title">Un</p>
+                </div>
+                <div class="ch-row" data-number="1">
+                    <a class="ch-num" href="/manga/test/1">Ch. 1</a>
+                </div>
+            """
+            else -> error("Unexpected route $path")
+        }
+    })
+
+    val book = parser.getList(
+        0, SortOrder.ALPHABETICAL, MangaListFilter()
+    ).single()
+
+    val chapters = requireNotNull(parser.getDetails(book).chapters)
+
+    assertEquals(listOf(1f, 1.5f, 2f), chapters.map { it.number })
+    assertEquals(listOf("Un", "Bonus", "Deux"), chapters.map { it.title })
+    assertEquals(3, chapters.map { it.id }.distinct().size)
+    assertEquals(parser.generateUid("/manga/test/1"), chapters.first().id)
+}
+
+@Test
+fun mangaKawaiiPreservesAlternativeTitles() = runBlocking<Unit> {
 		val parser = MangaKawaii(context { path ->
-			if (path == "/manga-list") """<div class="media-thumbnail"><a href="/manga/test">Test</a></div>"""
+			if (path == "/mangas") """<a class="mk-card" href="/manga/test"><img src="/cover.jpg" alt="Test"></a>"""
 			else """<span itemprop="alternativeHeadline">Premier</span><span itemprop="alternativeHeadline">Second</span>"""
 		})
 		val book = parser.getList(0, SortOrder.ALPHABETICAL, MangaListFilter()).single()
@@ -421,10 +463,14 @@ class FrenchSourcesTest {
 	fun publicCataloguesOnly() = runBlocking<Unit> {
 		val context = PepperCarrotFrTest.Context(OkHttpClient.Builder()
 			.connectTimeout(20, TimeUnit.SECONDS).readTimeout(35, TimeUnit.SECONDS)
-			.followRedirects(false).addInterceptor { chain ->
+			.followRedirects(true).followSslRedirects(false).addNetworkInterceptor { chain ->
 				val url = chain.request().url
 				check(url.isHttps && url.host in domains.values && !url.encodedPath.startsWith("/api/"))
-				chain.proceed(chain.request())
+				val response = chain.proceed(chain.request())
+                                println("HTTP ${response.code} ${response.request.url}")
+                                println("Content-Type: ${response.header("Content-Type")}")
+                                println("Bytes: ${response.peekBody(2097152L).bytes().size}")
+                                response
 			}.build())
 		val errors = mutableListOf<String>()
 		for (name in domains.keys.take(4)) {
@@ -432,14 +478,16 @@ class FrenchSourcesTest {
 			try {
 				val order = parser.availableSortOrders.first()
 				val catalog = parser.getList(0, order, MangaListFilter())
-				val book = catalog.first { it.title.isNotBlank() }
+				println("$name raw catalogue size: ${catalog.size}")
+                                val book = catalog.firstOrNull { it.title.isNotBlank() }
+                                    ?: error("Catalogue vide ou sans titre valide")
 				println("$name catalogue ${catalog.size}")
 				val results = parser.getList(0, order, MangaListFilter(query = book.title))
 				println("$name search ${results.size}, same id ${results.any { it.id == book.id }}")
-				check(results.any { it.id == book.id })
-				val chapters = requireNotNull(parser.getDetails(book).chapters)
+				check(results.any { it.id == book.id }) { "RECHERCHE: titre=${book.title}, id=${book.id}, resultats=${results.size}, titres=${results.take(5).map { it.title }}" }
+				val chapters = requireNotNull(parser.getDetails(book).chapters) { "CHAPITRES: valeur null pour ${book.title}" }
 				println("$name chapters ${chapters.size}")
-				check(chapters.isNotEmpty())
+				check(chapters.isNotEmpty()) { "CHAPITRES: liste vide pour ${book.title}, URL=${book.publicUrl}" }
 			} catch (e: Exception) {
 				errors += "$name ${e.javaClass.simpleName} ${e.message?.take(150)}"
 			}

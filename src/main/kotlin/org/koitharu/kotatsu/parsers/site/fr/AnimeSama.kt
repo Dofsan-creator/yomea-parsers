@@ -78,7 +78,7 @@ internal class AnimeSama(context: MangaLoaderContext) :
 	}
 
 	private fun buildListUrl(page: Int, order: SortOrder, filter: MangaListFilter): HttpUrl {
-		return "$baseUrl/catalogue".toHttpUrl().newBuilder()
+		return "$baseUrl/catalogue/".toHttpUrl().newBuilder()
 			.addQueryParameter("type[]", "Scans")
 			.apply {
 				// Add search parameter (empty if no query)
@@ -98,10 +98,10 @@ internal class AnimeSama(context: MangaLoaderContext) :
 	}
 
 	private fun parseCataloguePage(doc: Document): List<Manga> {
-		return doc.select("div.catalog-card").mapNotNull { element ->
-			val a = element.selectFirst("a") ?: return@mapNotNull null
-			val title = element.selectFirst("h2.card-title")?.text() ?: return@mapNotNull null
-			val cover = element.selectFirst("img.card-image")?.attr("src") ?: return@mapNotNull null
+		return doc.select("a.as-carte-lien:has(.as-badge-scan)").mapNotNull { element ->
+			val a = element
+			val title = element.selectFirst("h3.as-carte-titre")?.text() ?: return@mapNotNull null
+			val cover = element.selectFirst(".as-carte-image img")?.attr("src") ?: return@mapNotNull null
 			val href = a.attr("href").removeSuffix("/")
 
 			createManga(
@@ -178,10 +178,22 @@ internal class AnimeSama(context: MangaLoaderContext) :
 	override suspend fun getDetails(manga: Manga): Manga {
 		val doc = webClient.httpGet(manga.publicUrl.toHttpUrl()).parseHtml()
 
-		val description = doc.selectFirst("#sousBlocMiddle > div h2:contains(Synopsis)+p")?.text()
+		val description = doc.selectFirst("meta[name=description]")
+    ?.attr("content")?.takeIf { it.isNotBlank() }
+    ?: doc.selectFirst("#sousBlocMiddle > div h2:contains(Synopsis)+p")?.text()
 		val genreText = doc.select("#sousBlocMiddle > div h2:contains(Genres)+a").text()
 		val title = doc.selectFirst("#titreOeuvre")?.text() ?: manga.title
-		val cover = doc.selectFirst("#coverOeuvre")?.attr("src")
+		val cover = doc.selectFirst("meta[itemprop=image]")
+    ?.attr("content")?.takeIf { it.isNotBlank() }
+    ?: doc.selectFirst("#coverOeuvre")?.attr("src")
+
+val alternativeTitles = doc.selectFirst("#titreAlter")
+    ?.text()
+    .orEmpty()
+    .split(",")
+    .map { it.trim() }
+    .filter { it.isNotBlank() && it != title }
+    .toSet()
 
 		val genres = genreText.split("-", ",")
 			.mapNotNull { genre ->
@@ -194,7 +206,8 @@ internal class AnimeSama(context: MangaLoaderContext) :
 		val chapters = parseChapters(manga.url, title)
 		return manga.copy(
 			title = normalizeTitle(title),
-			description = description,
+			description = description ?: manga.description,
+altTitles = manga.altTitles + alternativeTitles,
 			tags = genres,
 			chapters = chapters,
 			coverUrl = cover ?: manga.coverUrl,
