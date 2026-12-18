@@ -39,6 +39,10 @@ internal class MangaKawaii(context: MangaLoaderContext) :
 		.build()
 
 	override suspend fun getListPage(page: Int, order: SortOrder, filter: MangaListFilter): List<Manga> {
+        if (!filter.query.isNullOrEmpty() && page > 1) {
+            return emptyList()
+        }
+
 		val url = buildString {
 			append("https://")
 			append(domain)

@@ -6,6 +6,8 @@ import org.koitharu.kotatsu.parsers.config.ConfigKey
 import org.koitharu.kotatsu.parsers.core.PagedMangaParser
 import org.koitharu.kotatsu.parsers.model.*
 import org.koitharu.kotatsu.parsers.util.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -30,7 +32,30 @@ internal class LireScan(context: MangaLoaderContext) : PagedMangaParser(context,
 		keys.add(userAgentKey)
 	}
 
-	override suspend fun getListPage(page: Int, order: SortOrder, filter: MangaListFilter): List<Manga> {
+	private var searchQuery: String? = null
+    private var searchLastPage: Int? = null
+
+    private val searchMutex = Mutex()
+
+    override suspend fun getListPage(page: Int, order: SortOrder, filter: MangaListFilter): List<Manga> =
+        searchMutex.withLock {
+            loadListPage(page, order, filter)
+        }
+
+    private suspend fun loadListPage(page: Int, order: SortOrder, filter: MangaListFilter): List<Manga> {
+        val query = filter.query
+
+        if (page == 1 || searchQuery != query) {
+            searchQuery = query
+            searchLastPage = null
+        }
+
+        if (!query.isNullOrEmpty() &&
+            searchLastPage?.let { page > it } == true
+        ) {
+            return emptyList()
+        }
+
         val url = buildString {
                 append("https://")
                 append(domain)
@@ -49,6 +74,16 @@ internal class LireScan(context: MangaLoaderContext) : PagedMangaParser(context,
         }
 
         val doc = webClient.httpGet(url).parseHtml()
+
+        if (!query.isNullOrEmpty()) {
+            val hasNext = doc.selectFirst(
+                ".pagination a.next, .pagination a.nextpostslink"
+            ) != null
+
+            if (!hasNext) {
+                searchLastPage = page
+            }
+        }
 
         return doc.select(".bsx:not(.popularslider .bsx)").mapNotNull { div ->
                 val a = div.selectFirst("a[href*=/manga/]")

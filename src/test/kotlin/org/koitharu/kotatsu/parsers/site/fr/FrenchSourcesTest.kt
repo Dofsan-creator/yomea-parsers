@@ -21,6 +21,172 @@ import java.util.concurrent.TimeUnit
 class FrenchSourcesTest {
 
     @Test
+    fun mangaKawaiiSearchStopsWithoutExtraRequest() =
+        kotlinx.coroutines.runBlocking {
+
+            var requests = 0
+
+            val parser = MangaKawaii(context {
+                requests++
+                """
+                <a class="mk-card" href="/manga/test">
+                    <img src="/cover.jpg" alt="Test">
+                </a>
+                """.trimIndent()
+            })
+
+            val order = parser.availableSortOrders.first()
+            val filter = MangaListFilter(query = "test")
+
+            val first = parser.getList(0, order, filter)
+            val second = parser.getList(first.size, order, filter)
+
+            check(first.size == 1)
+            check(second.isEmpty())
+            check(requests == 1) {
+                "Unexpected additional search request"
+            }
+        }
+
+    @Test
+    fun lireScanSearchStopsAndResets() =
+        kotlinx.coroutines.runBlocking {
+
+            var requests = 0
+
+            val parser = LireScan(context {
+                requests++
+                """
+                <div class="bsx">
+                    <a href="/manga/test-$requests/" title="Test $requests">
+                        <img src="/cover.jpg" alt="Test">
+                    </a>
+                </div>
+                """.trimIndent()
+            })
+
+            val order = parser.availableSortOrders.first()
+            val firstFilter = MangaListFilter(query = "alpha")
+
+            val first = parser.getList(0, order, firstFilter)
+
+            check(first.size == 1)
+
+            val end = parser.getList(
+                first.size, order, firstFilter
+            )
+
+            check(end.isEmpty())
+            check(requests == 1)
+
+            val secondFilter = MangaListFilter(query = "beta")
+            val second = parser.getList(0, order, secondFilter)
+
+            check(second.size == 1)
+            check(requests == 2)
+            check(first.single().id != second.single().id)
+        }
+
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(
+        named = "YOMEA_LIVE_SEARCH_PAGINATION",
+        matches = "1"
+    )
+    fun frenchLiveSearchPagination() = kotlinx.coroutines.runBlocking {
+
+        val client = okhttp3.OkHttpClient.Builder()
+            .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(40, java.util.concurrent.TimeUnit.SECONDS)
+            .addInterceptor { chain ->
+                val response = chain.proceed(chain.request())
+                println("HTTP ${response.code} ${chain.request().url}")
+                response
+            }
+            .build()
+
+        val ctx = PepperCarrotFrTest.Context(client)
+
+        val sources = listOf(
+            MangaParserSource.MANGAKAWAII,
+            MangaParserSource.LIRESCAN,
+            MangaParserSource.POSEIDONSCANS
+        )
+
+        val failures = mutableListOf<String>()
+
+        for (source in sources) {
+            try {
+                val parser = ctx.newParserInstance(source)
+                val order = parser.availableSortOrders.first()
+
+                val filter = MangaListFilter(
+                    query = if (source == MangaParserSource.LIRESCAN) {
+                        "manga"
+                    } else {
+                        "solo"
+                    }
+                )
+
+                val first = parser.getList(0, order, filter)
+
+                check(first.isNotEmpty()) {
+                    "Recherche vide"
+                }
+
+                kotlinx.coroutines.delay(1500)
+
+                val second = parser.getList(
+                    first.size, order, filter
+                )
+
+                val firstIds = first.map { it.id }.toSet()
+                val duplicates = second.count {
+                    it.id in firstIds
+                }
+
+                println(
+                    "$source : recherche ${filter.query}, " +
+                    "page1=${first.size}, " +
+                    "page2=${second.size}, " +
+                    "doublons=$duplicates"
+                )
+
+                check(duplicates == 0) {
+                    "Doublons dans la recherche : $duplicates"
+                }
+
+                when (source) {
+                    MangaParserSource.MANGAKAWAII -> {
+                        check(second.isEmpty()) {
+                            "MangaKawaii: repeated search page"
+                        }
+                    }
+
+                    MangaParserSource.LIRESCAN,
+                    MangaParserSource.POSEIDONSCANS -> {
+                        check(second.isNotEmpty()) {
+                            "$source: missing second search page"
+                        }
+                    }
+
+                    else -> Unit
+                }
+
+            } catch (e: Exception) {
+                failures.add("$source : ${e.message}")
+            }
+
+            kotlinx.coroutines.delay(1500)
+        }
+
+        check(failures.isEmpty()) {
+            failures.joinToString("\n")
+        }
+    }
+
+
+    @Test
     @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(
         named = "YOMEA_LIVE_PAGINATION",
         matches = "1"
