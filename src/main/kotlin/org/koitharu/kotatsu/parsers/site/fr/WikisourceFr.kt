@@ -1,5 +1,6 @@
 package org.koitharu.kotatsu.parsers.site.fr
 
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import org.json.JSONObject
@@ -10,6 +11,7 @@ import org.koitharu.kotatsu.parsers.MangaSourceParser
 import org.koitharu.kotatsu.parsers.config.ConfigKey
 import org.koitharu.kotatsu.parsers.core.SinglePageMangaParser
 import org.koitharu.kotatsu.parsers.model.*
+import org.koitharu.kotatsu.parsers.util.LinkResolver
 import org.koitharu.kotatsu.parsers.util.await
 import org.koitharu.kotatsu.parsers.util.generateUid
 import org.koitharu.kotatsu.parsers.util.htmlPageUrl
@@ -80,6 +82,14 @@ internal class WikisourceFr(context: MangaLoaderContext) :
                     "Consulter l’édition, les contributeurs et les conditions de réutilisation : " + it.publicUrl,
             )
         }
+    }
+
+    override suspend fun resolveLink(resolver: LinkResolver, link: HttpUrl): Manga? {
+        val book = getList(SortOrder.ALPHABETICAL, MangaListFilter()).singleOrNull {
+            val public = it.publicUrl.toHttpUrl()
+            link.host == public.host && link.pathSegments == public.pathSegments
+        } ?: return null
+        return getDetails(book)
     }
 
     override suspend fun getDetails(manga: Manga): Manga {

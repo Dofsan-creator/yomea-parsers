@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import org.koitharu.kotatsu.parsers.model.*
+import org.koitharu.kotatsu.parsers.util.newLinkResolver
 import java.io.IOException
 
 class WikisourceFrTest {
@@ -49,6 +50,19 @@ class WikisourceFrTest {
         assertTrue(doc.text().contains("Wikisource"))
         assertTrue(doc.select("script,img").isEmpty())
         assertTrue(doc.select("a").any { it.attr("href").contains("oldid=123") })
+    }
+
+    @Test fun sharedLinksRestoreCuratedBooksWithoutNetwork() = runBlocking<Unit> {
+        val ctx = PepperCarrotFrTest.Context(client { error("Link resolution must be local") })
+        val parser = WikisourceFr(ctx)
+        for (book in parser.getList(0, SortOrder.ALPHABETICAL, MangaListFilter())) {
+            val resolved = requireNotNull(ctx.newLinkResolver(book.publicUrl + "#texte").getManga())
+            assertEquals(book.id, resolved.id)
+            assertEquals(book.url, resolved.url)
+            assertEquals(book.publicUrl, resolved.publicUrl)
+            assertEquals(book.title, resolved.title)
+            assertEquals(parser.getDetails(book).chapters, resolved.chapters)
+        }
     }
 
     @Test fun catalogueFilteringIsLocalAndRespectsContentType() = runBlocking<Unit> {
