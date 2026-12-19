@@ -258,10 +258,77 @@ internal class ScanMangaCatalogue {
                 val links = document.select("a.texte_manga[href]").size
                 val names = document.select(".hover_text_manga[rel]").size
 
+                val mobileRows =
+                    document.select(".listing").size
+
+                val mobileLinks =
+                    document.select(".listing a[href]").size
+
+                val allLinks =
+                    document.select("a[href]").size
+
+                val seriesPattern =
+                    Regex("^/[0-9]+/[^/]+\\.html$")
+
+                val seriesLinks =
+                    document.select("a[href]").count { link ->
+                        val linkUri = runCatching {
+                            java.net.URI(link.absUrl("href"))
+                        }.getOrNull()
+
+                        linkUri != null &&
+                            linkUri.scheme == "https" &&
+                            linkUri.host in setOf(
+                                "www.scan-manga.com",
+                                "m.scan-manga.com"
+                            ) &&
+                            seriesPattern.matches(
+                                linkUri.path.orEmpty()
+                            )
+                    }
+
+                val scripts =
+                    document.select("script").size
+
+                val htmlSize =
+                    document.outerHtml().length
+
+                val pageTitle =
+                    document.title()
+                        .replace(Regex("\\s+"), " ")
+                        .take(100)
+
+                val cfBlocked =
+                    document.selectFirst(
+                        "[data-translate=blocked_why_headline]"
+                    ) != null ||
+                    pageTitle.contains(
+                        "Attention Required",
+                        ignoreCase = true
+                    )
+
+                val cfChallenge =
+                    document.selectFirst(
+                        "#challenge-form, #challenge-error-title"
+                    ) != null ||
+                    pageTitle.contains(
+                        "Just a moment",
+                        ignoreCase = true
+                    )
+
                 throw IllegalStateException(
                     "ScanManga catalogue is empty: " +
                         "host=$host path=$path " +
-                        "rows=$rows links=$links names=$names"
+                        "rows=$rows links=$links names=$names " +
+                        "mobileRows=$mobileRows " +
+                        "mobileLinks=$mobileLinks " +
+                        "allLinks=$allLinks " +
+                        "seriesLinks=$seriesLinks " +
+                        "scripts=$scripts " +
+                        "htmlSize=$htmlSize " +
+                        "cfBlocked=$cfBlocked " +
+                        "cfChallenge=$cfChallenge " +
+                        "pageTitle=$pageTitle"
                 )
             }
 
