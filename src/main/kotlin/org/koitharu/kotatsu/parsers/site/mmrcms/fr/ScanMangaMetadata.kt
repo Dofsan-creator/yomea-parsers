@@ -17,7 +17,44 @@ internal class ScanMangaMetadata {
         val status: String?,
         val team: String?,
         val rating: Float?,
+        val altTitles: Set<String> = emptySet(),
     )
+
+    private fun mobileField(
+        doc: Document,
+        label: String,
+    ): String? {
+        for (row in doc.select(".titres_souspart")) {
+            val heading = row.children().firstOrNull {
+                it.text().trim().trimEnd(':').trim()
+                    .equals(label, ignoreCase = true)
+            } ?: continue
+
+            val copy = row.clone()
+            copy.child(heading.elementSiblingIndex()).remove()
+
+            val value = copy.text().trim()
+                .trimStart(':').trim()
+
+            if (value.isNotBlank()) return value
+        }
+
+        return null
+    }
+
+    private fun numericValue(
+        doc: Document,
+        selector: String,
+    ): Float? {
+        val element = doc.selectFirst(selector) ?: return null
+
+        return element.attr("content")
+            .ifBlank { element.text() }
+            .trim()
+            .replace(',', '.')
+            .toFloatOrNull()
+            ?.takeIf { it.isFinite() }
+    }
 
     fun parse(doc: Document): Details {
         val labels = doc.select(
@@ -83,13 +120,13 @@ internal class ScanMangaMetadata {
                 }.filter { it.isNotBlank() }.toSet()
             }
 
-        val rating = doc.selectFirst(
-            "[itemprop=ratingValue]"
-        )?.attr("content")?.toFloatOrNull()
+        val rating = numericValue(
+            doc, "[itemprop=ratingValue]"
+        )
 
-        val maximum = doc.selectFirst(
-            "[itemprop=bestRating]"
-        )?.attr("content")?.toFloatOrNull()
+        val maximum = numericValue(
+            doc, "[itemprop=bestRating]"
+        )
 
         val normalizedRating =
             if (
@@ -103,17 +140,46 @@ internal class ScanMangaMetadata {
                 null
             }
 
+        val altTitles = doc.select(
+            ".alt_name [itemprop~=alternativeHeadline]"
+        ).map {
+            it.text().trim()
+        }.filter {
+            it.isNotBlank()
+        }.toSet()
+
+        val mobileAuthors = doc.select(
+            "[itemprop=author]"
+        ).flatMap { element ->
+            val links = element.select("a")
+            if (links.isNotEmpty()) {
+                links.map { it.text().trim() }
+            } else {
+                val value = element.text().trim()
+                    .replace(
+                        Regex("(?i)^Auteur\\s*/\\s*Artiste\\s*:?\\s*"),
+                        ""
+                    )
+                value.split(",").map { it.trim() }
+            }
+        }.filter {
+            it.isNotBlank()
+        }.toSet()
+
         return Details(
             cover = cover,
             description = synopsis,
-            authors = authors,
+            authors = authors + mobileAuthors,
             genres = genres,
             category = fields["Cat\u00E9gorie"]?.text(),
             year = fields["Ann\u00E9e"]?.text()?.toIntOrNull(),
             publisher = fields["\u00C9diteur original"]?.text(),
-            status = fields["Statut"]?.text(),
-            team = fields["Team"]?.text(),
+            status = fields["Statut"]?.text()
+                ?: mobileField(doc, "Statut"),
+            team = fields["Team"]?.text()
+                ?: mobileField(doc, "Team"),
             rating = normalizedRating,
+            altTitles = altTitles,
         )
     }
 

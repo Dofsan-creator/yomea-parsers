@@ -78,7 +78,7 @@ internal class ScanManga(context: MangaLoaderContext) :
         )
 
     private fun demographicTags(): Set<MangaTag> =
-        setOf("Shonen", "Seinen", "Shojo", "Josei")
+        setOf("Shonen", "Seinen", "Shojo", "Josei", "Nouveau")
             .map {
                 MangaTag(
                     key = it,
@@ -118,7 +118,7 @@ internal class ScanManga(context: MangaLoaderContext) :
             contentRating = null,
             coverUrl = coverCache.get(generateUid(href)),
             tags = demographicTags().filter {
-                it.key == entry.genre
+                it.key == entry.genre || it.key in entry.categories
             }.toSet(),
             state = publicationState(entry.status),
             authors = emptySet(),
@@ -178,6 +178,9 @@ internal class ScanManga(context: MangaLoaderContext) :
             coverUrl = details.cover ?: manga.coverUrl,
             largeCoverUrl = details.cover ?: manga.largeCoverUrl,
             description = details.description ?: manga.description,
+            altTitles = manga.altTitles + details.altTitles.filterNot {
+                it.equals(manga.title, ignoreCase = true)
+            },
             authors = details.authors.ifEmpty { manga.authors },
             tags = manga.tags + extraTags,
             state = details.status?.let {

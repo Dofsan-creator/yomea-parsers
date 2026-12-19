@@ -32,6 +32,7 @@ internal class ScanMangaCatalogue {
         val url: String,
         val genre: String,
         val status: String,
+        val categories: Set<String> = emptySet(),
     ) {
         val normalizedTitle: String = normalizeTitle(title)
     }
@@ -150,7 +151,12 @@ internal class ScanMangaCatalogue {
 
             if (id.toLongOrNull() == null) continue
 
-            val title = link.text().trim()
+            val cleanLink = link.clone()
+            val isNew = cleanLink.select(".info_update").any {
+                normalizeTitle(it.text()).contains("nouveau")
+            }
+            cleanLink.select(".info_update").remove()
+            val title = cleanLink.text().trim()
 
             if (title.isBlank() || !seen.add(id)) {
                 continue
@@ -171,6 +177,11 @@ internal class ScanMangaCatalogue {
                     url = "https://www.scan-manga.com$path",
                     genre = genre,
                     status = "",
+                    categories = if (isNew) {
+                        setOf("Nouveau")
+                    } else {
+                        emptySet()
+                    },
                 )
             )
         }
@@ -223,8 +234,11 @@ internal class ScanMangaCatalogue {
         val result = ordered.filter { entry ->
 
             entry.normalizedTitle.contains(normalizedQuery) &&
-                (include.isEmpty() || entry.genre in include) &&
+                (include.isEmpty() || include.any {
+                    it == entry.genre || it in entry.categories
+                }) &&
                 entry.genre !in exclude &&
+                entry.categories.none { it in exclude } &&
                 (status == null || entry.status == status)
         }
 
