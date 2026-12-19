@@ -543,7 +543,7 @@ class FrenchSourcesTest {
 		"LIRESCAN" to "www.lire-manga.com",
 		"ANIMESAMA" to "anime-sama.tv",
 		"POSEIDONSCANS" to "poseidon-scans.net",
-		"SCANMANGA" to "www.scan-manga.com",
+		"SCANMANGA" to "m.scan-manga.com",
 		"HENTAISCANTRADVF" to "hentai-scantrad.org",
 		"REVOLUTIONSCANTRAD" to "www.manganimeden.net",
 		"JAPSCANSFR" to "www.japscan.foo",
