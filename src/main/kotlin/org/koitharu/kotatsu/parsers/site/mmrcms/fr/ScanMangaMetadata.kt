@@ -141,7 +141,7 @@ internal class ScanMangaMetadata {
             }
 
         val altTitles = doc.select(
-            ".alt_name [itemprop~=alternativeHeadline]"
+            "[itemprop~=alternativeHeadline]"
         ).map {
             it.text().trim()
         }.filter {
@@ -166,13 +166,31 @@ internal class ScanMangaMetadata {
             it.isNotBlank()
         }.toSet()
 
+        val mobileGenres = doc.select(
+            ".titres_souspart [itemprop=genre]"
+        ).flatMap { element ->
+            val row = element.parent()
+            val category = element.text().trim()
+
+            val values = row?.clone()?.let { copy ->
+                copy.select("[itemprop=genre]").remove()
+                copy.text().split(",").map {
+                    it.trim().trimStart(':').trim()
+                }
+            }.orEmpty()
+
+            listOf(category) + values
+        }.filter { it.isNotBlank() }.toSet()
+
         return Details(
             cover = cover,
             description = synopsis,
-            authors = authors + mobileAuthors,
-            genres = genres,
+            authors = authors + mobileAuthors +
+                listOfNotNull(mobileField(doc, "Auteur/Artiste")),
+            genres = genres + mobileGenres,
             category = fields["Cat\u00E9gorie"]?.text(),
-            year = fields["Ann\u00E9e"]?.text()?.toIntOrNull(),
+            year = fields["Ann\u00E9e"]?.text()?.toIntOrNull()
+                ?: mobileField(doc, "Ann\u00E9e")?.toIntOrNull(),
             publisher = fields["\u00C9diteur original"]?.text(),
             status = fields["Statut"]?.text()
                 ?: mobileField(doc, "Statut"),

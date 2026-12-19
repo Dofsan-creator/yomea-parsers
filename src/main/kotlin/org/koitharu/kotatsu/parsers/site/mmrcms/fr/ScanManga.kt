@@ -69,6 +69,7 @@ internal class ScanManga(context: MangaLoaderContext) :
         EnumSet.of(
             SortOrder.ALPHABETICAL,
             SortOrder.ALPHABETICAL_DESC,
+            SortOrder.UPDATED,
         )
 
     override val filterCapabilities: MangaListFilterCapabilities
@@ -578,7 +579,13 @@ internal class ScanManga(context: MangaLoaderContext) :
         require(page >= 1)
 
         val requestStart = System.nanoTime()
-        val entries = engine.catalogue {
+        val entries = if (order == SortOrder.UPDATED) {
+            engine.recentUpdates {
+                webClient.httpGet(
+                    "https://$domain/"
+                ).parseHtml()
+            }
+        } else engine.catalogue {
             val document = webClient.httpGet(
                 "https://$domain/scanlation/liste_series.html"
             ).parseHtml()
@@ -591,7 +598,7 @@ internal class ScanManga(context: MangaLoaderContext) :
         }
 
         val filterStart = System.nanoTime()
-        val filtered = engine.filterEntries(
+        val matched = engine.filterEntries(
             entries = entries,
             query = filter.query.orEmpty(),
             include = filter.tags.map { it.key }.toSet(),
@@ -600,6 +607,13 @@ internal class ScanManga(context: MangaLoaderContext) :
         ).filter {
             filter.states.isEmpty() ||
                 publicationState(it.status) in filter.states
+        }
+
+        val filtered = if (order == SortOrder.UPDATED) {
+            val matchedIds = matched.map { it.id }.toHashSet()
+            entries.filter { it.id in matchedIds }
+        } else {
+            matched
         }
 
         println(

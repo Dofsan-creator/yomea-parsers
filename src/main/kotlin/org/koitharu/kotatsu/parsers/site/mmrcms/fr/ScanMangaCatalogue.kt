@@ -249,6 +249,121 @@ internal class ScanMangaCatalogue {
         }
     }
 
+    internal fun parseRecentUpdates(
+        doc: Document
+    ): List<Entry> {
+        val pattern = Regex(
+            "^/([0-9]+)(?:-[0-9]+)?/[^/]+\\.html$"
+        )
+
+        val updates = mutableMapOf<String, Pair<Long, Entry>>()
+
+        for (row in doc.select(".publi[datetime]")) {
+            val timestamp = row.attr("datetime")
+                .toLongOrNull()
+                ?.takeIf { it > 0L }
+                ?: continue
+
+            val link = row.selectFirst(
+                "a.l_manga[href]"
+            ) ?: continue
+
+            val raw = runCatching {
+                java.net.URI(link.attr("href").trim())
+            }.getOrNull() ?: continue
+
+            if (raw.userInfo != null) continue
+
+            val uri = runCatching {
+                java.net.URI(doc.baseUri()).resolve(raw)
+            }.getOrNull() ?: continue
+
+            if (
+                uri.scheme != "https" ||
+                uri.host !in setOf(
+                    "m.scan-manga.com",
+                    "www.scan-manga.com"
+                ) ||
+                uri.userInfo != null ||
+                (uri.port != -1 && uri.port != 443)
+            ) continue
+
+            val path = uri.rawPath ?: continue
+            val match = pattern.matchEntire(path)
+                ?: continue
+
+            val id = match.groupValues[1]
+            if (id.toLongOrNull() == null) continue
+
+            val title = link.text().trim()
+            if (title.isBlank()) continue
+
+            val genre = when {
+                row.hasClass("shonenlisting") -> "Shonen"
+                row.hasClass("seinenlisting") -> "Seinen"
+                row.hasClass("shojolisting") -> "Shojo"
+                row.hasClass("joseilisting") -> "Josei"
+                else -> ""
+            }
+
+            val entry = Entry(
+                id = id,
+                title = title,
+                url = "https://www.scan-manga.com$path",
+                genre = genre,
+                status = "",
+            )
+
+            if (timestamp > (updates[id]?.first ?: 0L)) {
+                updates[id] = timestamp to entry
+            }
+        }
+
+        return updates.values.sortedWith(
+            compareByDescending<Pair<Long, Entry>> {
+                it.first
+            }.thenBy {
+                it.second.id
+            }
+        ).map { it.second }
+    }
+
+    private val recentMutex = Mutex()
+
+    private var recentCache: List<Entry>? = null
+
+    private var recentCachedAt = 0L
+
+    suspend fun recentUpdates(
+        loader: suspend () -> Document
+    ): List<Entry> = recentMutex.withLock {
+
+        val previous = recentCache
+
+        if (
+            previous != null &&
+            System.nanoTime() - recentCachedAt <
+                300_000_000_000L
+        ) {
+            return@withLock previous
+        }
+
+        val entries = parseRecentUpdates(loader())
+
+        check(entries.isNotEmpty()) {
+            "ScanManga: recent updates are unavailable"
+        }
+
+        recentCache = entries
+        recentCachedAt = System.nanoTime()
+
+        println(
+            "ScanManga recent updates: entries=${entries.size}"
+        )
+
+        entries
+    }
+
     private val mutex = Mutex()
 
     private var cached: List<Entry>? = null
