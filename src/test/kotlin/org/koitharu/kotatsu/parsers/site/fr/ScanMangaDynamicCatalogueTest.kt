@@ -51,7 +51,7 @@ internal class ScanMangaDynamicCatalogueTest {
                 val request = chain.request()
 
                 assertEquals(
-                    "www.scan-manga.com",
+                    "m.scan-manga.com",
                     request.url.host
                 )
 
@@ -104,7 +104,7 @@ internal class ScanMangaDynamicCatalogueTest {
                 evaluations.incrementAndGet()
 
                 assertEquals(
-                    "https://www.scan-manga.com/scanlation/liste_series.html",
+                    "https://m.scan-manga.com/scanlation/liste_series.html",
                     baseUrl
                 )
 

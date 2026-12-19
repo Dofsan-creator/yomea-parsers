@@ -13,7 +13,7 @@ internal class ScanManga(context: MangaLoaderContext) :
     MmrcmsParser(
         context,
         MangaParserSource.SCANMANGA,
-        "www.scan-manga.com",
+        "m.scan-manga.com",
         pageSize = 30,
     ) {
 
@@ -65,14 +65,14 @@ internal class ScanManga(context: MangaLoaderContext) :
         }
 
     private fun toManga(entry: ScanMangaCatalogue.Entry): Manga {
-        val href = entry.url.toRelativeUrl(domain)
+        val href = entry.url.toRelativeUrl("www.scan-manga.com")
 
         return Manga(
             id = generateUid(href),
             title = entry.title,
             altTitles = emptySet(),
             url = href,
-            publicUrl = entry.url,
+            publicUrl = entry.url.replace("https://www.scan-manga.com/", "https://m.scan-manga.com/"),
             rating = RATING_UNKNOWN,
             contentRating = null,
             coverUrl = null,
@@ -86,7 +86,8 @@ internal class ScanManga(context: MangaLoaderContext) :
     }
 
     override suspend fun getDetails(manga: Manga): Manga {
-        val initial = webClient.httpGet(manga.publicUrl).parseHtml()
+        val mobileUrl = manga.publicUrl.replace("https://www.scan-manga.com/", "https://m.scan-manga.com/")
+        val initial = webClient.httpGet(mobileUrl).parseHtml()
         val doc = if (
             initial.selectFirst(
                 ".contenu_fiche_technique, #carouselTOPContainer"
@@ -455,7 +456,7 @@ internal class ScanManga(context: MangaLoaderContext) :
 
         require(
             uri.scheme == "https" &&
-            uri.host.equals(domain, ignoreCase = true) &&
+            uri.host in setOf("www.scan-manga.com", "m.scan-manga.com") &&
             uri.userInfo == null &&
             (uri.port == -1 || uri.port == 443) &&
             uri.path.orEmpty().startsWith("/lecture-en-ligne/")

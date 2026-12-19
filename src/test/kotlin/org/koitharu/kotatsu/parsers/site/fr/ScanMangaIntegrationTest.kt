@@ -29,7 +29,7 @@ internal class ScanMangaIntegrationTest {
                 val request = chain.request()
 
                 assertEquals(
-                    "www.scan-manga.com",
+                    "m.scan-manga.com",
                     request.url.host
                 )
 
@@ -75,7 +75,7 @@ internal class ScanMangaIntegrationTest {
         assertTrue(result.all {
             it.title.isNotBlank() &&
                 it.publicUrl.startsWith(
-                    "https://www.scan-manga.com/"
+                    "https://m.scan-manga.com/"
                 )
         })
 

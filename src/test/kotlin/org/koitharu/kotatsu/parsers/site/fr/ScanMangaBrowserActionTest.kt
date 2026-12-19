@@ -110,7 +110,7 @@ internal class ScanMangaBrowserActionTest {
     @Test
     fun forwardsRelativeChapterUrl() = runBlocking<Unit> {
         val action = capture(chapter(relativeUrl))
-        assertEquals(absoluteUrl, action.targetUrl)
+        assertEquals("https://m.scan-manga.com$relativeUrl", action.targetUrl)
     }
 
     @Test
