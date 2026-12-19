@@ -132,6 +132,125 @@ internal class ScanManga(context: MangaLoaderContext) :
         )
     }
 
+    private suspend fun loadDynamicCatalogue(
+        document: org.jsoup.nodes.Document
+    ): org.jsoup.nodes.Document {
+
+        val uri = java.net.URI(document.location())
+
+        if (
+            uri.scheme != "https" ||
+            uri.host !in setOf(
+                "www.scan-manga.com",
+                "m.scan-manga.com"
+            ) ||
+            uri.userInfo != null ||
+            (uri.port != -1 && uri.port != 443) ||
+            uri.path != "/scanlation/liste_series.html"
+        ) {
+            return document
+        }
+
+        val title = document.title().lowercase(Locale.ROOT)
+
+        if (
+            title.contains("attention required") ||
+            title.contains("just a moment") ||
+            title.contains("access denied") ||
+            document.text().contains(
+                "sorry, you have been blocked",
+                ignoreCase = true
+            ) ||
+            document.selectFirst(
+                "#challenge-form, [data-translate=blocked_why_headline]"
+            ) != null
+        ) {
+            return document
+        }
+
+        // Only render a recognized, normally accessible catalogue.
+        if (!title.contains("scantrad") ||
+            !title.contains("scan-manga")) {
+            return document
+        }
+
+        val script = """
+            (() => {
+                const title = document.title.toLowerCase();
+                const body = document.body
+                    ? document.body.innerText.toLowerCase()
+                    : "";
+
+                if (
+                    title.includes("attention required") ||
+                    title.includes("just a moment") ||
+                    title.includes("access denied") ||
+                    body.includes("sorry, you have been blocked") ||
+                    document.querySelector("#challenge-form")
+                ) {
+                    return "SCANMANGA_ACCESS_RESTRICTED";
+                }
+
+                if (
+                    location.protocol !== "https:" ||
+                    !["www.scan-manga.com", "m.scan-manga.com"]
+                        .includes(location.hostname) ||
+                    location.pathname !== "/scanlation/liste_series.html"
+                ) {
+                    return "SCANMANGA_INVALID_LOCATION";
+                }
+
+                const links = document.querySelectorAll(
+                    ".listing a[href], div.texte_lettre a.texte_manga[href]"
+                );
+
+                const ready = Array.from(links).some(a =>
+                    /^\/[0-9]+\/[^/]+\.html$/.test(a.pathname)
+                );
+
+                if (!ready) return null;
+
+                return document.documentElement.outerHTML;
+            })();
+        """.trimIndent()
+
+        val url = document.location()
+
+        val raw = readerContext.evaluateJs(
+            url,
+            script,
+            25000L
+        )?.trim() ?: return document
+
+        if (raw in setOf("", "null", "undefined", "{}")) {
+            return document
+        }
+
+        val html = if (
+            raw.startsWith("\"") && raw.endsWith("\"")
+        ) {
+            org.json.JSONArray("[$raw]").getString(0)
+        } else {
+            raw
+        }
+
+        check(html != "SCANMANGA_ACCESS_RESTRICTED") {
+            "ScanManga: access restricted by website"
+        }
+
+        check(html != "SCANMANGA_INVALID_LOCATION") {
+            "ScanManga: invalid WebView location"
+        }
+
+        val rendered = org.jsoup.Jsoup.parse(html, url)
+
+        check(engine.parseDocument(rendered).isNotEmpty()) {
+            "ScanManga: rendered catalogue is empty"
+        }
+
+        return rendered
+    }
+
     override suspend fun getListPage(
         page: Int,
         order: SortOrder,
@@ -140,9 +259,15 @@ internal class ScanManga(context: MangaLoaderContext) :
         require(page >= 1)
 
         val entries = engine.catalogue {
-            webClient.httpGet(
+            val document = webClient.httpGet(
                 "https://$domain/scanlation/liste_series.html"
             ).parseHtml()
+
+            if (engine.parseDocument(document).isNotEmpty()) {
+                document
+            } else {
+                loadDynamicCatalogue(document)
+            }
         }
 
         val filtered = engine.filterEntries(
