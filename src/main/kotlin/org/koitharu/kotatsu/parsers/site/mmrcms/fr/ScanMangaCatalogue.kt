@@ -92,7 +92,88 @@ internal class ScanMangaCatalogue {
             )
         }
 
+        parseMobileCatalogue(doc, entries, seen)
+
         return entries
+    }
+
+    private fun parseMobileCatalogue(
+        doc: Document,
+        entries: MutableList<Entry>,
+        seen: MutableSet<String>,
+    ) {
+        val pattern = Regex("^/([0-9]+)/[^/]+\\.html$")
+
+        for (row in doc.select(".listing")) {
+            val link = row.selectFirst("a[href]") ?: continue
+
+            val rawUri = runCatching {
+                java.net.URI(link.attr("href").trim())
+            }.getOrNull() ?: continue
+
+            if (rawUri.userInfo != null) continue
+
+            if (rawUri.scheme != null &&
+                rawUri.scheme != "https"
+            ) continue
+
+            if (rawUri.rawAuthority != null &&
+                rawUri.host !in setOf(
+                    "www.scan-manga.com",
+                    "m.scan-manga.com"
+                )
+            ) continue
+
+            if (rawUri.port != -1 &&
+                rawUri.port != 443
+            ) continue
+
+            val uri = runCatching {
+                java.net.URI(link.absUrl("href"))
+            }.getOrNull() ?: continue
+
+            if (
+                uri.scheme != "https" ||
+                uri.host !in setOf(
+                    "www.scan-manga.com",
+                    "m.scan-manga.com"
+                ) ||
+                uri.userInfo != null ||
+                (uri.port != -1 && uri.port != 443)
+            ) {
+                continue
+            }
+
+            val path = uri.rawPath ?: continue
+            val match = pattern.matchEntire(path) ?: continue
+            val id = match.groupValues[1]
+
+            if (id.toLongOrNull() == null) continue
+
+            val title = link.text().trim()
+
+            if (title.isBlank() || !seen.add(id)) {
+                continue
+            }
+
+            val genre = when {
+                row.hasClass("shonenlisting") -> "Shonen"
+                row.hasClass("seinenlisting") -> "Seinen"
+                row.hasClass("shojolisting") -> "Shojo"
+                row.hasClass("joseilisting") -> "Josei"
+                else -> ""
+            }
+
+            entries.add(
+                Entry(
+                    id = id,
+                    title = title,
+                    url = "https://www.scan-manga.com$path",
+                    genre = genre,
+                    status = "",
+                )
+            )
+        }
     }
 
     fun normalize(value: String): String =
