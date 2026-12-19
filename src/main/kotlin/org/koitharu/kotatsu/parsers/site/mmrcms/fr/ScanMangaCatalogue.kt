@@ -163,11 +163,27 @@ internal class ScanMangaCatalogue {
                 return@withLock previous
             }
 
-            val entries = parseDocument(loader())
+            val document = loader()
+            val entries = parseDocument(document)
 
-            check(entries.isNotEmpty()) {
-                "ScanManga catalogue is empty"
+            if (entries.isEmpty()) {
+                val uri = runCatching {
+                    java.net.URI(document.location())
+                }.getOrNull()
+
+                val host = uri?.host ?: "unknown"
+                val path = uri?.path ?: "unknown"
+                val rows = document.select("div.texte_lettre").size
+                val links = document.select("a.texte_manga[href]").size
+                val names = document.select(".hover_text_manga[rel]").size
+
+                throw IllegalStateException(
+                    "ScanManga catalogue is empty: " +
+                        "host=$host path=$path " +
+                        "rows=$rows links=$links names=$names"
+                )
             }
+
 
             val sorted = SortedCatalogue(
                 entries.sortedWith(
