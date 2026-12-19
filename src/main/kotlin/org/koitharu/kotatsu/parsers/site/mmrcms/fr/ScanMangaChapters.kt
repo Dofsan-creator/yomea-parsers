@@ -25,10 +25,10 @@ internal class ScanMangaChapters {
         val entries = ArrayList<Entry>()
         val seen = HashSet<Long>()
 
-        for (row in doc.select("li.chapitre")) {
+        for (row in doc.select("li.chapitre, td.publimg")) {
 
             val name = row.selectFirst(
-                ".chapitre_nom a"
+                ".chapitre_nom a, span.i a[href]"
             ) ?: continue
 
             val link = row.selectFirst(
@@ -44,6 +44,8 @@ internal class ScanMangaChapters {
             if (
                 uri.scheme != "https" ||
                 uri.host !in setOf("www.scan-manga.com", "m.scan-manga.com") ||
+                uri.userInfo != null ||
+                (uri.port != -1 && uri.port != 443) ||
                 !uri.path.startsWith("/lecture-en-ligne/")
             ) {
                 continue

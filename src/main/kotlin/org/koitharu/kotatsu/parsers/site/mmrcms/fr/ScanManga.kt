@@ -86,10 +86,20 @@ internal class ScanManga(context: MangaLoaderContext) :
     }
 
     override suspend fun getDetails(manga: Manga): Manga {
-        val doc = webClient.httpGet(manga.publicUrl).parseHtml()
+        val initial = webClient.httpGet(manga.publicUrl).parseHtml()
+        val doc = if (
+            initial.selectFirst(
+                ".contenu_fiche_technique, #carouselTOPContainer"
+            ) != null &&
+            ScanMangaChapters().parse(initial).isNotEmpty()
+        ) {
+            initial
+        } else {
+            loadDynamicDetails(initial)
+        }
 
         check(
-            doc.selectFirst(".contenu_fiche_technique") != null
+            doc.selectFirst(".contenu_fiche_technique, #carouselTOPContainer") != null
         ) {
             "ScanManga: invalid manga details page"
         }
@@ -129,6 +139,118 @@ internal class ScanManga(context: MangaLoaderContext) :
             } ?: manga.state,
             rating = details.rating ?: manga.rating,
             chapters = chapters,
+        )
+    }
+
+    private suspend fun loadDynamicDetails(
+        document: org.jsoup.nodes.Document
+    ): org.jsoup.nodes.Document {
+        val uri = java.net.URI(document.location())
+
+        val validPath = Regex(
+            "^/[0-9]+(?:-[0-9]+)?/[^/]+\\.html$"
+        )
+
+        if (
+            uri.scheme != "https" ||
+            uri.host !in setOf(
+                "www.scan-manga.com",
+                "m.scan-manga.com"
+            ) ||
+            uri.userInfo != null ||
+            (uri.port != -1 && uri.port != 443) ||
+            !validPath.matches(uri.path.orEmpty())
+        ) {
+            return document
+        }
+
+        val title = document.title().lowercase(Locale.ROOT)
+
+        if (
+            !title.contains("scan-manga") ||
+            title.contains("attention required") ||
+            title.contains("just a moment") ||
+            title.contains("access denied") ||
+            document.text().contains(
+                "sorry, you have been blocked",
+                ignoreCase = true
+            ) ||
+            document.selectFirst(
+                "#challenge-form, [data-translate=blocked_why_headline]"
+            ) != null
+        ) {
+            return document
+        }
+
+        val expectedPath = org.json.JSONObject.quote(uri.path)
+
+        val script = """
+            (() => {
+                const title = document.title.toLowerCase();
+                const body = document.body
+                    ? document.body.innerText.toLowerCase()
+                    : "";
+
+                if (
+                    title.includes("attention required") ||
+                    title.includes("just a moment") ||
+                    title.includes("access denied") ||
+                    body.includes("sorry, you have been blocked") ||
+                    document.querySelector(
+                        "#challenge-form, [data-translate=blocked_why_headline]"
+                    )
+                ) {
+                    return "SCANMANGA_ACCESS_RESTRICTED";
+                }
+
+                if (
+                    location.protocol !== "https:" ||
+                    !["www.scan-manga.com", "m.scan-manga.com"]
+                        .includes(location.hostname) ||
+                    location.pathname !== $expectedPath
+                ) {
+                    return "SCANMANGA_INVALID_LOCATION";
+                }
+
+                const details = document.querySelector(
+                    ".contenu_fiche_technique, #carouselTOPContainer"
+                );
+
+                if (!details) return null;
+
+                return document.documentElement.outerHTML;
+            })();
+        """.trimIndent()
+
+        val raw = readerContext.evaluateJs(
+            document.location(),
+            script,
+            25000L
+        )?.trim() ?: return document
+
+        if (raw in setOf("", "null", "undefined", "{}")) {
+            return document
+        }
+
+        val html = if (
+            raw.startsWith("\"") && raw.endsWith("\"")
+        ) {
+            org.json.JSONArray("[$raw]").getString(0)
+        } else {
+            raw
+        }
+
+        check(html != "SCANMANGA_ACCESS_RESTRICTED") {
+            "ScanManga: access restricted by website"
+        }
+
+        check(html != "SCANMANGA_INVALID_LOCATION") {
+            "ScanManga: invalid details location"
+        }
+
+        return org.jsoup.Jsoup.parse(
+            html,
+            document.location()
         )
     }
 

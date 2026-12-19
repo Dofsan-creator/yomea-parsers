@@ -36,10 +36,15 @@ internal class ScanMangaMetadata {
             "meta[property=og:image]"
         )?.attr("content")?.trim()?.takeIf {
             isValidCover(it)
-        }
+        } ?: doc.selectFirst("img[itemprop=image]")
+            ?.absUrl("src")
+            ?.takeIf { isValidCover(it) }
+            ?: doc.selectFirst("meta[itemprop=image]")
+                ?.attr("content")
+                ?.takeIf { isValidCover(it) }
 
         val synopsis = doc.selectFirst(
-            ".texte_synopsis_manga p[itemprop=description]"
+            ".texte_synopsis_manga p[itemprop=description], .titres_desc[itemprop=description], .titres_desc [itemprop=description]"
         )?.clone()?.let {
             it.select(
                 "[style*=hidden], [hidden], script, style"
@@ -50,7 +55,7 @@ internal class ScanMangaMetadata {
         }
 
         val authors = doc.select(
-            ".contenu_texte_fiche_technique [itemprop=author] a"
+            ".contenu_texte_fiche_technique [itemprop=author] a, [itemprop=author] a, a[itemprop=author]"
         ).map {
             it.text().trim()
         }.filter {
@@ -62,7 +67,16 @@ internal class ScanMangaMetadata {
             ?.map { it.ownText().trim() }
             ?.filter { it.isNotBlank() }
             ?.toSet()
-            .orEmpty()
+            .orEmpty().ifEmpty {
+                doc.select("[itemprop=genre]").flatMap { element ->
+                    val links = element.select("a")
+                    if (links.isEmpty()) {
+                        listOf(element.text().trim())
+                    } else {
+                        links.map { it.text().trim() }
+                    }
+                }.filter { it.isNotBlank() }.toSet()
+            }
 
         val rating = doc.selectFirst(
             "[itemprop=ratingValue]"
