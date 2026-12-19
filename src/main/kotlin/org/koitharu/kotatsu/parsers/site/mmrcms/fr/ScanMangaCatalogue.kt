@@ -207,6 +207,19 @@ internal class ScanMangaCatalogue {
             entries.sortedWith(alphabeticalComparator)
         }
 
+        if (
+            normalizedQuery.isEmpty() &&
+            include.isEmpty() &&
+            exclude.isEmpty() &&
+            status == null
+        ) {
+            return if (descending) {
+                ordered.asReversed()
+            } else {
+                ordered
+            }
+        }
+
         val result = ordered.filter { entry ->
 
             entry.normalizedTitle.contains(normalizedQuery) &&
@@ -239,13 +252,24 @@ internal class ScanMangaCatalogue {
 
             if (
                 previous != null &&
-                now - cachedAt < 900_000_000_000L
+                now - cachedAt < 21_600_000_000_000L
             ) {
+                println("ScanManga performance: cacheHit=true")
                 return@withLock previous
             }
 
+            val loadStart = System.nanoTime()
             val document = loader()
+            println(
+                "ScanManga performance: loadMs=" +
+                    (System.nanoTime() - loadStart) / 1_000_000L
+            )
+            val parseStart = System.nanoTime()
             val entries = parseDocument(document)
+            println(
+                "ScanManga performance: parseMs=" +
+                    (System.nanoTime() - parseStart) / 1_000_000L
+            )
 
             println(
                 "ScanManga catalogue diagnostic: " +

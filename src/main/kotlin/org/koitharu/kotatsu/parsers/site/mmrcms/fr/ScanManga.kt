@@ -23,9 +23,16 @@ internal class ScanManga(context: MangaLoaderContext) :
         pageSize = 30,
     ) {
 
-    private val engine = ScanMangaCatalogue()
+    private val engine = synchronized(catalogueEngines) {
+        catalogueEngines.getOrPut(context) {
+            ScanMangaCatalogue()
+        }
+    }
 
     private companion object {
+        val catalogueEngines =
+            java.util.WeakHashMap<MangaLoaderContext, ScanMangaCatalogue>()
+
         val coverCache =
             androidx.collection.LruCache<Long, String>(1024)
 
@@ -432,9 +439,7 @@ internal class ScanManga(context: MangaLoaderContext) :
 
         val rendered = org.jsoup.Jsoup.parse(html, url)
 
-        check(engine.parseDocument(rendered).isNotEmpty()) {
-            "ScanManga: rendered catalogue is empty"
-        }
+
 
         return rendered
     }
@@ -569,6 +574,7 @@ internal class ScanManga(context: MangaLoaderContext) :
     ): List<Manga> {
         require(page >= 1)
 
+        val requestStart = System.nanoTime()
         val entries = engine.catalogue {
             val document = webClient.httpGet(
                 "https://$domain/scanlation/liste_series.html"
@@ -581,6 +587,7 @@ internal class ScanManga(context: MangaLoaderContext) :
             }
         }
 
+        val filterStart = System.nanoTime()
         val filtered = engine.filterEntries(
             entries = entries,
             query = filter.query.orEmpty(),
@@ -591,6 +598,14 @@ internal class ScanManga(context: MangaLoaderContext) :
             filter.states.isEmpty() ||
                 publicationState(it.status) in filter.states
         }
+
+        println(
+            "ScanManga performance: filterMs=" +
+                (System.nanoTime() - filterStart) / 1_000_000L +
+                " totalMs=" +
+                (System.nanoTime() - requestStart) / 1_000_000L +
+                " page=" + page
+        )
 
         val offset = (page.toLong() - 1L) * pageSize
 
