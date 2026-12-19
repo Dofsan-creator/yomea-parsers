@@ -5,6 +5,12 @@ import org.koitharu.kotatsu.parsers.MangaSourceParser
 import org.koitharu.kotatsu.parsers.model.*
 import org.koitharu.kotatsu.parsers.site.mmrcms.MmrcmsParser
 import org.koitharu.kotatsu.parsers.util.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.jsoup.HttpStatusException
+import java.net.URI
 import java.util.EnumSet
 import java.util.Locale
 
@@ -19,7 +25,35 @@ internal class ScanManga(context: MangaLoaderContext) :
 
     private val engine = ScanMangaCatalogue()
 
+    private companion object {
+        val coverCache =
+            androidx.collection.LruCache<Long, String>(1024)
+
+        val coverMutex = Mutex()
+        val coverSuspended = java.util.concurrent.atomic.AtomicBoolean(false)
+        const val MAX_COVER_REQUESTS = 4
+        const val COVER_TIMEOUT = 5000L
+    }
+
     private val readerContext = context
+
+    private val coverWebClient by lazy {
+        org.koitharu.kotatsu.parsers.network.OkHttpWebClient(
+            readerContext.httpClient.newBuilder()
+                .callTimeout(
+                    2,
+                    java.util.concurrent.TimeUnit.SECONDS
+                )
+                .readTimeout(
+                    2,
+                    java.util.concurrent.TimeUnit.SECONDS
+                )
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .build(),
+            source
+        )
+    }
 
     override val imgUpdated = ".jpg"
     override val sourceLocale: Locale = Locale.FRENCH
@@ -75,7 +109,7 @@ internal class ScanManga(context: MangaLoaderContext) :
             publicUrl = entry.url.replace("https://www.scan-manga.com/", "https://m.scan-manga.com/"),
             rating = RATING_UNKNOWN,
             contentRating = null,
-            coverUrl = null,
+            coverUrl = coverCache.get(generateUid(href)),
             tags = demographicTags().filter {
                 it.key == entry.genre
             }.toSet(),
@@ -106,6 +140,10 @@ internal class ScanManga(context: MangaLoaderContext) :
         }
 
         val details = ScanMangaMetadata().parse(doc)
+
+        details.cover?.let { cover ->
+            coverCache.put(manga.id, cover)
+        }
 
         val chapters = ScanMangaChapters().parse(doc).map {
             MangaChapter(
@@ -399,6 +437,129 @@ internal class ScanManga(context: MangaLoaderContext) :
         }
 
         return rendered
+    }
+
+    internal suspend fun enrichCovers(
+        mangas: List<Manga>,
+    ): List<Manga> {
+        val completed = withTimeoutOrNull(COVER_TIMEOUT) {
+            coverMutex.withLock {
+                if (coverSuspended.get()) return@withLock
+
+                val pending = mangas.filter {
+                    it.coverUrl.isNullOrBlank() &&
+                        coverCache.get(it.id) == null
+                }.take(MAX_COVER_REQUESTS)
+
+                for (manga in pending) {
+                    if (coverSuspended.get()) break
+                    val uri = try {
+                        URI(manga.publicUrl)
+                    } catch (_: Exception) {
+                        continue
+                    }
+
+                    if (
+                        uri.scheme != "https" ||
+                        uri.host != "m.scan-manga.com" ||
+                        uri.userInfo != null ||
+                        (uri.port != -1 && uri.port != 443) ||
+                        !Regex(
+                            "^/[0-9]+(?:-[0-9]+)?/[^/]+\\.html$"
+                        ).matches(uri.path.orEmpty())
+                    ) continue
+
+                    try {
+                        val doc = coverWebClient.httpGet(
+                            manga.publicUrl
+                        ).parseHtml()
+
+                        val title = doc.title().lowercase(Locale.ROOT)
+
+                        if (
+                            title.contains("attention required") ||
+                            title.contains("just a moment") ||
+                            title.contains("access denied") ||
+                            doc.text().contains(
+                                "sorry, you have been blocked",
+                                ignoreCase = true
+                            ) ||
+                            doc.selectFirst(
+                                "#challenge-form, [data-translate=blocked_why_headline]"
+                            ) != null
+                        ) {
+                            coverSuspended.set(true)
+                            break
+                        }
+
+                        if (
+                            doc.selectFirst(
+                                ".contenu_fiche_technique, #carouselTOPContainer"
+                            ) == null
+                        ) {
+                            coverSuspended.set(true)
+                            break
+                        }
+
+                        val actual = URI(doc.location())
+
+                        if (
+                            actual.scheme != "https" ||
+                            actual.host != "m.scan-manga.com" ||
+                            actual.userInfo != null ||
+                            (actual.port != -1 && actual.port != 443) ||
+                            actual.path != uri.path
+                        ) {
+                            coverSuspended.set(true)
+                            break
+                        }
+
+                        val cover = ScanMangaMetadata()
+                            .parse(doc).cover
+
+                        if (cover != null) {
+                            coverCache.put(manga.id, cover)
+                        }
+
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: HttpStatusException) {
+                        coverSuspended.set(true)
+
+                        println(
+                            "ScanManga cover enrichment suspended: " +
+                                "HTTP ${e.statusCode}"
+                        )
+
+                        break
+                    } catch (e: Exception) {
+                        coverSuspended.set(true)
+
+                        println(
+                            "ScanManga cover enrichment suspended: " +
+                                e.javaClass.simpleName
+                        )
+
+                        break
+                    }
+                }
+            }
+        }
+
+        if (completed == null) {
+            coverSuspended.set(true)
+            println("ScanManga cover enrichment suspended: timeout")
+        }
+
+        return mangas.map { manga ->
+            val cover = coverCache.get(manga.id)
+
+            if (cover != null && manga.coverUrl.isNullOrBlank()) {
+                manga.copy(coverUrl = cover)
+            } else {
+                manga
+            }
+        }
     }
 
     override suspend fun getListPage(

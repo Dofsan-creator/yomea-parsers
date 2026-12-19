@@ -194,4 +194,28 @@ internal class ScanMangaDetailsIntegrationTest {
             println("STABILITE CHAPITRES : OK")
             println("DATES INCONNUES NON INVENTEES : OK")
         }
+
+    @Test
+    fun reusesCachedCoverWithoutExtraRequests() =
+        runBlocking<Unit> {
+
+            val fixture = Fixture()
+            val manga = fixture.findColorist()
+
+            val details = fixture.parser.getDetails(manga)
+            val cover = requireNotNull(details.coverUrl)
+
+            assertTrue(cover.isNotBlank())
+
+            val refreshed = fixture.findColorist()
+
+            assertEquals(manga.id, refreshed.id)
+            assertEquals(cover, refreshed.coverUrl)
+
+            assertEquals(1, fixture.catalogueRequests.get())
+            assertEquals(1, fixture.detailsRequests.get())
+
+            println("CACHE COUVERTURE : OK")
+            println("REQUETES SUPPLEMENTAIRES : 0")
+        }
 }

@@ -37,7 +37,12 @@ internal class ScanMangaMetadata {
         )?.attr("content")?.trim()?.takeIf {
             isValidCover(it)
         } ?: doc.selectFirst("img[itemprop=image]")
-            ?.absUrl("src")
+            ?.let { image ->
+                resolveCover(
+                    image.attr("src"),
+                    image.baseUri()
+                )
+            }
             ?.takeIf { isValidCover(it) }
             ?: doc.selectFirst("meta[itemprop=image]")
                 ?.attr("content")
@@ -112,11 +117,34 @@ internal class ScanMangaMetadata {
         )
     }
 
+    private fun resolveCover(
+        value: String,
+        base: String,
+    ): String? = runCatching {
+        val raw = URI(value.trim())
+
+        if (value.isBlank() || raw.userInfo != null) {
+            null
+        } else {
+            val resolved = if (raw.isAbsolute) {
+                raw
+            } else {
+                URI(base).resolve(raw)
+            }
+
+            resolved.toString().takeIf {
+                isValidCover(it)
+            }
+        }
+    }.getOrNull()
+
     private fun isValidCover(value: String): Boolean =
         runCatching {
             val uri = URI(value)
             uri.scheme == "https" &&
                 uri.host == "static.scan-manga.com" &&
+                uri.userInfo == null &&
+                (uri.port == -1 || uri.port == 443) &&
                 uri.path.startsWith("/img/manga/")
         }.getOrDefault(false)
 }

@@ -105,4 +105,77 @@ internal class ScanMangaMobileDetailsTest {
             ScanMangaChapters().parse(doc).isEmpty()
         )
     }
+
+    @Test
+    fun rejectsCoverWithUserInfo() {
+        val doc = parse("""
+            <img itemprop="image"
+                src="https://user@static.scan-manga.com/img/manga/Test.jpg">
+        """)
+        assertNull(ScanMangaMetadata().parse(doc).cover)
+    }
+
+    @Test
+    fun rejectsCoverWithUnexpectedPort() {
+        val doc = parse("""
+            <img itemprop="image"
+                src="https://static.scan-manga.com:8443/img/manga/Test.jpg">
+        """)
+        assertNull(ScanMangaMetadata().parse(doc).cover)
+    }
+
+    @Test
+    fun rejectsForeignCover() {
+        val doc = parse("""
+            <img itemprop="image"
+                src="https://example.org/img/manga/Test.jpg">
+        """)
+        assertNull(ScanMangaMetadata().parse(doc).cover)
+    }
+
+    @Test
+    fun rejectsInsecureCover() {
+        val doc = parse("""
+            <img itemprop="image"
+                src="http://static.scan-manga.com/img/manga/Test.jpg">
+        """)
+        assertNull(ScanMangaMetadata().parse(doc).cover)
+    }
+
+    @Test
+    fun extractsProtocolRelativeCover() {
+        val doc = parse("""
+            <img itemprop="image"
+                src="//static.scan-manga.com/img/manga/Test.jpg">
+        """)
+
+        assertEquals(
+            "https://static.scan-manga.com/img/manga/Test.jpg",
+            ScanMangaMetadata().parse(doc).cover
+        )
+    }
+
+    @Test
+    fun rejectsProtocolRelativeCoverWithUserInfo() {
+        val doc = parse("""
+            <img itemprop="image"
+                src="//user@static.scan-manga.com/img/manga/Test.jpg">
+        """)
+
+        assertNull(
+            ScanMangaMetadata().parse(doc).cover
+        )
+    }
+
+    @Test
+    fun rejectsMalformedCover() {
+        val doc = parse("""
+            <img itemprop="image"
+                src="https://static.scan-manga.com/img/manga/%ZZ.jpg">
+        """)
+
+        assertNull(
+            ScanMangaMetadata().parse(doc).cover
+        )
+    }
 }
