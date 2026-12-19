@@ -34,7 +34,7 @@ internal class ScanMangaIntegrationTest {
                 )
 
                 assertEquals(
-                    "/Recherche.html",
+                    "/scanlation/liste_series.html",
                     request.url.encodedPath
                 )
 

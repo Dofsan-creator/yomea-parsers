@@ -141,7 +141,7 @@ internal class ScanManga(context: MangaLoaderContext) :
 
         val entries = engine.catalogue {
             webClient.httpGet(
-                "https://$domain/Recherche.html"
+                "https://$domain/scanlation/liste_series.html"
             ).parseHtml()
         }
 

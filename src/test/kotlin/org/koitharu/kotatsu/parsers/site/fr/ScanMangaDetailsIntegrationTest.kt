@@ -46,7 +46,7 @@ internal class ScanMangaDetailsIntegrationTest {
 
                 val html = when {
 
-                    path == "/Recherche.html" -> {
+                    path == "/scanlation/liste_series.html" -> {
                         catalogueRequests.incrementAndGet()
                         catalogue
                     }

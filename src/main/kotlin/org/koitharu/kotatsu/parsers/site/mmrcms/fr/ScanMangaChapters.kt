@@ -43,7 +43,7 @@ internal class ScanMangaChapters {
 
             if (
                 uri.scheme != "https" ||
-                uri.host != "www.scan-manga.com" ||
+                uri.host !in setOf("www.scan-manga.com", "m.scan-manga.com") ||
                 !uri.path.startsWith("/lecture-en-ligne/")
             ) {
                 continue
