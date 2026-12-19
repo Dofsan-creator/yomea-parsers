@@ -102,7 +102,7 @@ internal class ScanMangaCatalogue {
         entries: MutableList<Entry>,
         seen: MutableSet<String>,
     ) {
-        val pattern = Regex("^/([0-9]+)/[^/]+\\.html$")
+        val pattern = Regex("^/([0-9]+)(?:-[0-9]+)?/[^/]+\\.html$")
 
         for (row in doc.select(".listing")) {
             val link = row.selectFirst("a[href]") ?: continue
@@ -247,6 +247,14 @@ internal class ScanMangaCatalogue {
             val document = loader()
             val entries = parseDocument(document)
 
+            println(
+                "ScanManga catalogue diagnostic: " +
+                    "entries=${entries.size} " +
+                    "mobileRows=${document.select(".listing").size} " +
+                    "onePiece=${entries.count { it.normalizedTitle.contains("one piece") }} " +
+                    "naruto=${entries.count { it.normalizedTitle.contains("naruto") }}"
+            )
+
             if (entries.isEmpty()) {
                 val uri = runCatching {
                     java.net.URI(document.location())
@@ -268,7 +276,7 @@ internal class ScanMangaCatalogue {
                     document.select("a[href]").size
 
                 val seriesPattern =
-                    Regex("^/[0-9]+/[^/]+\\.html$")
+                    Regex("^/[0-9]+(?:-[0-9]+)?/[^/]+\\.html$")
 
                 val seriesLinks =
                     document.select("a[href]").count { link ->

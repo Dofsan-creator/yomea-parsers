@@ -106,4 +106,54 @@ internal class ScanMangaMobileCatalogueTest {
             ).single().id
         )
     }
+
+    @Test
+    fun supportsCompoundSeriesIdentifiers() {
+        val entries = parse("""
+            <div class="listing shonenlisting">
+                <a href="/391-93201/One-Piece.html">One Piece</a>
+            </div>
+        """.trimIndent())
+
+        assertEquals(1, entries.size)
+        assertEquals("391", entries.single().id)
+        assertEquals(
+            "https://www.scan-manga.com/391-93201/One-Piece.html",
+            entries.single().url
+        )
+    }
+
+    @Test
+    fun searchesBeyondFirstCataloguePage() {
+        val html = (1..100).joinToString("") {
+            """<div class="listing"><a href="/$it/Series.html">Series $it</a></div>"""
+        } + """
+            <div class="listing shonenlisting">
+                <a href="/391/One-Piece.html">One Piece</a>
+            </div>
+            <div class="listing shonenlisting">
+                <a href="/999/Naruto.html">Naruto</a>
+            </div>
+        """
+
+        val entries = parse(html)
+
+        assertEquals(102, entries.size)
+
+        assertEquals(
+            "One Piece",
+            engine.filterEntries(
+                entries,
+                query = "one piece"
+            ).single().title
+        )
+
+        assertEquals(
+            "Naruto",
+            engine.filterEntries(
+                entries,
+                query = "naruto"
+            ).single().title
+        )
+    }
 }

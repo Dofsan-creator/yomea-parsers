@@ -326,11 +326,38 @@ internal class ScanManga(context: MangaLoaderContext) :
                     ".listing a[href], div.texte_lettre a.texte_manga[href]"
                 );
 
-                const ready = Array.from(links).some(a =>
-                    /^\/[0-9]+\/[^/]+\.html$/.test(a.pathname)
+                const valid = Array.from(links).filter(a =>
+                    a.protocol === "https:" &&
+                    ["www.scan-manga.com", "m.scan-manga.com"]
+                        .includes(a.hostname) &&
+                    (!a.port || a.port === "443") &&
+                    /^\/[0-9]+(?:-[0-9]+)?\/[^/]+\.html$/.test(a.pathname)
                 );
 
-                if (!ready) return null;
+                if (document.readyState !== "complete" ||
+                    valid.length === 0) {
+                    delete window.__yomeaScanMangaCatalogue;
+                    return null;
+                }
+
+                const now = Date.now();
+                const signature = valid.length + ":" +
+                    valid[0].pathname + ":" +
+                    valid[valid.length - 1].pathname;
+
+                const previous = window.__yomeaScanMangaCatalogue;
+
+                if (!previous || previous.signature !== signature) {
+                    window.__yomeaScanMangaCatalogue = {
+                        signature: signature,
+                        since: now
+                    };
+                    return null;
+                }
+
+                if (now - previous.since < 4000) return null;
+
+                delete window.__yomeaScanMangaCatalogue;
 
                 return document.documentElement.outerHTML;
             })();
