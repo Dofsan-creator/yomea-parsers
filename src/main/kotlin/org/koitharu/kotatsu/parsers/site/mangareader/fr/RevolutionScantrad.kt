@@ -152,8 +152,9 @@ internal class RevolutionScantrad(context: MangaLoaderContext) :
         }
     }
 
+// The current reader lists every page as `img.reader-page` (URL in data-src); keep the old layout too.
 override val selectPage =
-        "div#readerarea img.chapter-image"
+        "img.manga-page.reader-page, div#readerarea img.chapter-image"
 
     override fun parseMangaList(
         docs: Document,
