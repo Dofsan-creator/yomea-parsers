@@ -246,12 +246,14 @@ internal class RimuScans(context: MangaLoaderContext) :
 		// Pages are served through the Next.js image optimizer so they arrive as WebP: this
 		// dodges buggy hardware JPEG decoders (e.g. MediaTek libjpeg-alpha) and cuts bandwidth.
 		val images = doc.select("img[src*=/uploads/mangas/][src*=/chapters/]")
-		if (images.isEmpty()) doc.parseFailed("Aucune page publique disponible")
-		// The public reader may only render the first image. Bind its data to that exact
-		// chapter, never to a neighbouring chapter's array (upstream PR 329).
+		// The public reader may only render the first image, and lately only the credits page.
+		// Bind the data to this exact chapter's folder, never to a neighbouring chapter's array
+		// (upstream PR 329): from the first visible page, or else from the chapter URL itself.
 		val visible = images.map { it.attr("src").trim() }
-		val first = visible.first().substringBefore('?')
-		val folder = first.substringBeforeLast('/') + "/"
+		val first = visible.firstOrNull()?.substringBefore('?')
+		val folder = first?.substringBeforeLast('/')?.plus("/") ?: chapter.url.substringBefore('?').trimEnd('/').let {
+			"/uploads/mangas/${it.substringAfter("/read/").substringBefore('/')}/chapters/${it.substringAfterLast('/')}/"
+		}
 		val flight = FlightPayload(decodePayload(doc))
 		val lists = flight.arrays("images").filter { it.length() > 0 }
 		val pages = lists.mapNotNull { list ->
@@ -261,8 +263,12 @@ internal class RimuScans(context: MangaLoaderContext) :
 					is String -> flight.resolve(value) as? JSONObject
 					else -> null
 				}
+			}.filterNot { it?.optString("url").orEmpty().startsWith("/uploads/credits/") }
+			val belongs = rows.any {
+				val url = it?.optString("url")?.substringBefore('?').orEmpty()
+				if (first != null) url == first else url.startsWith(folder)
 			}
-			if (rows.none { it?.optString("url")?.substringBefore('?') == first }) return@mapNotNull null
+			if (!belongs) return@mapNotNull null
 			val ordered = rows.map { row ->
 				val path = row?.optString("url").orEmpty()
 				val order = row?.optInt("order", -1) ?: -1
@@ -271,12 +277,14 @@ internal class RimuScans(context: MangaLoaderContext) :
 				}
 				order to path
 			}.sortedBy { it.first }
-			if (ordered.first().first !in 0..1 || ordered.withIndex().any { (i, pair) ->
+			// The credits page (order 1) is dropped above, so pages may start at 2.
+			if (ordered.first().first !in 0..2 || ordered.withIndex().any { (i, pair) ->
 					pair.first != i + ordered.first().first
 				} || ordered.distinctBy { it.second.substringBefore('?') }.size != ordered.size
 			) doc.parseFailed("Liste de pages incomplète")
 			ordered.map { it.second }
 		}.maxByOrNull { it.size }
+		if (pages == null && visible.isEmpty()) doc.parseFailed("Aucune page publique disponible")
 		if (pages == null && visible.size == 1) doc.parseFailed("Liste de pages non confirmée")
 		return (pages ?: visible)
 			.distinct()
