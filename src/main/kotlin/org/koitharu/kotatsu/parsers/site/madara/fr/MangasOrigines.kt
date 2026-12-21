@@ -93,7 +93,11 @@ internal class MangasOrigines(context: MangaLoaderContext) :
 
 	private fun publicImage(value: String): String? {
 		val url = value.toAbsoluteUrl(domain).toHttpUrlOrNull() ?: return null
-		return url.toString().takeIf { url.isHttps && url.host == domain && url.encodedPath.startsWith("/i/") }
+		// Pages moved from /i/ to the /p/ image proxy; both stay on the site's own host.
+		return url.toString().takeIf {
+			url.isHttps && url.host == domain &&
+				(url.encodedPath.startsWith("/i/") || url.encodedPath.startsWith("/p/"))
+		}
 	}
 
 	// Backups hash /oeuvre/ links without the old ?style=list reader parameter.
