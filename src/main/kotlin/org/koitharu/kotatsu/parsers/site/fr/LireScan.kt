@@ -11,7 +11,8 @@ import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.util.*
 
-@MangaSourceParser("LIRESCAN", "LireScan", "fr")
+// Display name follows the site's current brand (lire-manga.com); the LIRESCAN id is unchanged.
+@MangaSourceParser("LIRESCAN", "Lire Manga", "fr")
 internal class LireScan(context: MangaLoaderContext) : PagedMangaParser(context, MangaParserSource.LIRESCAN, 20) {
 
 	override val availableSortOrders: Set<SortOrder> = EnumSet.of(
@@ -318,7 +319,13 @@ authors = manga.authors + setOfNotNull(author?.trim()?.takeIf { it.isNotBlank() 
 	override suspend fun getPages(chapter: MangaChapter): List<MangaPage> {
 		val fullUrl = chapter.url.toAbsoluteUrl(domain)
 		val doc = webClient.httpGet(fullUrl).parseHtml()
-		val pages = lireScanPages(doc.selectFirstOrThrow("script:containsData(chapter1)").data())
+		// Older pages expose a `chapter1` array; the current MangaReader theme uses `ts_reader.run(...)`.
+		val legacy = doc.selectFirst("script:containsData(chapter1)")
+		val pages = if (legacy != null) {
+			lireScanPages(legacy.data())
+		} else {
+			lireScanReaderPages(doc.selectFirstOrThrow("script:containsData(ts_reader.run)").data())
+		}
 		return pages.map { img ->
 			MangaPage(
 				id = generateUid(img),
