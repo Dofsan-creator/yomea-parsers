@@ -819,10 +819,13 @@ fun mangaKawaiiPreservesAlternativeTitles() = runBlocking<Unit> {
 	fun toomicsFrenchRoutesKeepHistoricalIds() = runBlocking<Unit> {
 		val ctx = context { path ->
 			when (path) {
-				"/fr/webtoon/ranking/genre" -> """<ul><li><div class="visual">
-					<a href="/fr/webtoon/series/42?view=list"><span class="title">Exemple</span></a>
-				</div></li></ul>"""
-				"/fr/webtoon/series/42" -> """<ul><li class="normal_ep">
+				// The phone layout renders the catalogue from this JSON (genre groups, duplicates across groups).
+				"/fr/webtoon/get_ranking_genre" -> """{"code":"200","data":[
+					[{"toon_idx":"42","display_title":"Exemple","img_path":"https://example.org/c.jpg","genre":"Romance","icon_nineteen":"","bIsFinish":true}],
+					[{"toon_idx":"42","display_title":"Exemple","genre":"Romance","icon_nineteen":""},
+					 {"toon_idx":"43","display_title":"Adulte","genre":"Drame","icon_nineteen":"Y"}]]}"""
+				// Desktop markup still works through the base parser when no mobile episode links are present.
+				"/fr/webtoon/episode/toon/42" -> """<ul><li class="normal_ep">
 					<a href="/fr/webtoon/episode/1"><span class="coin-type1"></span></a>
 				</li><li class="normal_ep"><a href="/fr/webtoon/episode/2">Autre</a></li></ul>"""
 				"/fr/webtoon/get_search_data_v2" -> """{"searchResult":{"hits":{"hits":[]}}}"""
@@ -834,9 +837,10 @@ fun mangaKawaiiPreservesAlternativeTitles() = runBlocking<Unit> {
 		assertEquals("toomics.com", parser.domain)
 		assertTrue(parser.filterCapabilities.isSearchSupported)
 		val book = parser.getList(0, SortOrder.NEWEST, MangaListFilter()).single()
-		assertEquals("/webtoon/series/42?view=list", book.url)
+		assertEquals("/webtoon/episode/toon/42", book.url)
 		assertEquals(parser.generateUid(book.url), book.id)
-		assertEquals("https://toomics.com/fr/webtoon/series/42?view=list", book.publicUrl)
+		assertEquals("https://toomics.com/fr/webtoon/episode/toon/42", book.publicUrl)
+		assertEquals(MangaState.FINISHED, book.state)
 		assertEquals(book.publicUrl, parser.getDetails(book.copy(url = "/fr" + book.url)).publicUrl)
 		assertEquals(book.publicUrl, parser.getDetails(book.copy(url = book.publicUrl)).publicUrl)
 		assertTrue(parser.getList(0, SortOrder.NEWEST, MangaListFilter(query = "absent")).isEmpty())
@@ -852,6 +856,40 @@ fun mangaKawaiiPreservesAlternativeTitles() = runBlocking<Unit> {
 		for (path in listOf("/es/webtoon/series/42", "/")) {
 			assertNotEquals(parser.source, ctx.newLinkResolver("https://toomics.com$path").getSource())
 		}
+	}
+
+	@Test
+	fun toomicsMobileEpisodesListOnlyFreelyReadable() = runBlocking<Unit> {
+		val parser = TooMicsFr(context { path ->
+			when (path) {
+				"/fr/webtoon/episode/toon/4866" -> """<html><head>
+					<meta property="og:title" content="Toomics - Arrête, Alice !">
+					<meta property="og:image" content="https://example.org/og.jpg">
+					<meta name="description" content="Alice est agaçante !"></head><body>
+					<a href="javascript:;" onclick="Webtoon.chkec(this);location.href='/fr/webtoon/detail/code/96592/ep/2/toon/4866'" class="js-episode-link">
+					  <div class="cell-caption"><strong class="title"> Deux </strong><small> Épisode 2 </small><time>26 Sept. 2019</time></div></a>
+					<a href="javascript:;" onclick="Webtoon.chkec(this);location.href='/fr/webtoon/detail/code/96591/ep/1/toon/4866'" class="js-episode-link">
+					  <div class="cell-caption"><strong class="title"> Un </strong><small> Épisode 1 </small><time>5 Sept. 2019</time></div></a>
+					<a href="javascript:;" onclick="Webtoon.chkec(this);Base.popupForStat('modal-login', 'login', '/fr/webtoon/detail/code/96594/ep/4/toon/4866', 'N', 'B', '')" class="js-episode-link">
+					  <div class="cell-caption"><strong class="title"> Quatre </strong><small> Épisode 4 </small></div></a>
+					</body></html>"""
+				else -> error("Unexpected route $path")
+			}
+		})
+		val manga = Manga(
+			id = parser.generateUid("/webtoon/episode/toon/4866"), title = "x", altTitles = emptySet(),
+			url = "/webtoon/episode/toon/4866", publicUrl = "", rating = RATING_UNKNOWN, contentRating = null,
+			coverUrl = null, tags = emptySet(), state = null, authors = emptySet(), source = parser.source,
+		)
+		val details = parser.getDetails(manga)
+		assertEquals("Arrête, Alice !", details.title)
+		assertEquals("/webtoon/episode/toon/4866", details.url)
+		val chapters = requireNotNull(details.chapters)
+		assertEquals(listOf(1f, 2f), chapters.map { it.number })
+		assertEquals("/webtoon/detail/code/96591/ep/1/toon/4866", chapters.first().url)
+		assertEquals(parser.generateUid(chapters.first().url), chapters.first().id)
+		assertEquals("Un", chapters.first().title)
+		assertTrue(chapters.all { it.uploadDate > 0 })
 	}
 
 	@Test
@@ -881,19 +919,35 @@ fun mangaKawaiiPreservesAlternativeTitles() = runBlocking<Unit> {
 	}
 
 	@Test
-	fun mangaMoinsFiltersLocalTitlesAndAuthors() = runBlocking<Unit> {
-		val parser = MangaMoins(context { error("Local search contacted the network") })
-		suspend fun search(query: String, author: String = "") =
-			parser.getList(0, SortOrder.UPDATED, MangaListFilter(query = query, author = author))
-		val all = search("")
-		assertEquals(listOf("OP", "LCDL", "JKM", "OPC", "LDS"), all.map { it.url })
+	fun mangaMoinsApiKeepsHistoricalIds() = runBlocking<Unit> {
+		// MangaMoins moved to a JSON API; ids must stay generateUid(prefix) and the old chapter URL form.
+		val parser = MangaMoins(context(allowComics = true) { path ->
+			when (path) {
+				"/api/v1/mangas" -> """{"status":"success","total":3,"page":1,"limit":10,"data":[
+					{"title":"One Piece","chapitre":"1202","slug":"OP1202","cover":"https://c/op.png","mangaSlug":"one_piece"},
+					{"title":"Les Carnets de l&#039;Apothicaire","chapitre":"76.2","slug":"LCDL76.2","cover":"https://c/l.png","mangaSlug":"les_carnets_de_l_apothicaire"},
+					{"title":"One Piece","chapitre":"1201","slug":"OP1201","cover":"https://c/op.png","mangaSlug":"one_piece"}]}"""
+				"/api/v1/manga" -> """{"info":{"title":"One Piece","author":"Eiichiro Oda","status":"En cours","cover":"https://c/op.png","description":"Pirates"},
+					"chapters":[{"slug":"OP1202","num":1202,"title":"Je veux vivre","time":1797533288},{"slug":"OP1201","num":1201,"title":"Shuri","time":1796327588}]}"""
+				"/api/v1/scan" -> """{"slug":"OP1202","pageNumbers":3,"pagesBaseUrl":"https:\/\/mangamoinsScans.mangamoins.com\/abc\/","manga":"one_piece"}"""
+				else -> error("Unexpected route $path")
+			}
+		})
+		val all = parser.getList(0, SortOrder.UPDATED, MangaListFilter())
+		assertEquals(listOf(parser.generateUid("OP"), parser.generateUid("LCDL")), all.map { it.id })
+		assertEquals("Les Carnets de l'Apothicaire", all[1].title)
+		val details = parser.getDetails(all.first())
+		val chapters = details.chapters.orEmpty()
+		assertEquals(listOf(1201f, 1202f), chapters.map { it.number })
+		assertEquals(parser.generateUid("https://mangamoins.com/?scan=OP1202"), chapters.last().id)
+		assertEquals(setOf("Eiichiro Oda"), details.authors)
+		assertTrue(chapters.all { it.uploadDate > 0 })
+		val pages = parser.getPages(chapters.last())
+		assertEquals((1..3).map { "https://mangamoinsScans.mangamoins.com/abc/0$it.webp" }, pages.map { it.url })
+		// A favourite saved with the old prefix url still resolves to its series.
+		val legacy = all.first().copy(url = "OP")
+		assertEquals("/manga/one_piece", parser.getDetails(legacy).url)
 		assertTrue(parser.filterCapabilities.isSearchSupported)
-		assertTrue(parser.filterCapabilities.isAuthorSearchSupported)
-		assertEquals(listOf("OP", "OPC"), search(" one PIECE ", "oda").map { it.url })
-		assertEquals(all[1].id, search("L’Apothicaire", "nekokurage").single().id)
-		assertEquals(all[1].id, search("", "Nanao").single().id)
-		assertTrue(search("one piece", "Nanao").isEmpty())
-		assertTrue(search("introuvable").isEmpty())
 		assertFalse(parser.source.isBroken)
 	}
 
