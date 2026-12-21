@@ -10,7 +10,8 @@ import org.koitharu.kotatsu.parsers.site.mangareader.MangaReaderParser
 internal class SushiScan(context: MangaLoaderContext) :
 	MangaReaderParser(context, MangaParserSource.SUSHISCAN, "sushiscan.net", pageSize = 20, searchPageSize = 10) {
 	override val listUrl = "/catalogue"
-	override val datePattern = "MMM d, yyyy"
+	// The site prints French dates such as "1 mai 2026" or "4 janvier 2026".
+	override val datePattern = "d MMMM yyyy"
     override fun onCreateConfig(keys: MutableCollection<ConfigKey<*>>) {
         super.onCreateConfig(keys)
         keys.add(ConfigKey.InterceptCloudflare(defaultValue = true))
