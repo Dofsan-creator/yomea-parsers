@@ -17,7 +17,11 @@ import java.util.*
 internal class FuryoSociety(context: MangaLoaderContext) :
 	SinglePageMangaParser(context, MangaParserSource.FURYOSOCIETY) {
 
-	override val availableSortOrders: Set<SortOrder> = EnumSet.of(SortOrder.ALPHABETICAL, SortOrder.UPDATED)
+	// Ordered on purpose: Yomea opens a source on the first listed order.
+	override val availableSortOrders: Set<SortOrder> = linkedSetOf(SortOrder.ALPHABETICAL, SortOrder.UPDATED)
+
+	// The home page ("Mis à jour") only shows the last few updates; open on the whole catalogue.
+	override val defaultSortOrder: SortOrder = SortOrder.ALPHABETICAL
 
 	override val configKeyDomain = ConfigKey.Domain("furyosociety.com")
 
@@ -48,18 +52,26 @@ internal class FuryoSociety(context: MangaLoaderContext) :
 		val url = if (catalogue) "https://$domain/mangas" else "https://$domain"
 
 		val doc = webClient.httpGet(url).parseHtml()
-		return doc.select("div.fs-card-container div.grid-item-container").ifEmpty {
+		return parseList(doc, query)
+	}
+
+	// The catalogue repeats every series across its tabs and in desktop and mobile layouts: keep the
+	// "Tous" tab when present and one entry per series.
+	internal fun parseList(doc: Document, query: String): List<Manga> {
+		val cards = (doc.selectFirst("#fs-tous") ?: doc)
+			.select("div.fs-card-container div.grid-item-container")
+		return cards.ifEmpty {
 			doc.select("div.container-tight.latest table tr")
 		}.mapNotNull { div ->
-			val link = div.selectFirst("a[href]") ?: return@mapNotNull null
-			val title = (div.selectFirst("div.media-body") ?: link).text()
-			if (!title.contains(query, ignoreCase = true)) return@mapNotNull null
+			val link = div.selectFirst(".fs-comic-title a[href]") ?: div.selectFirst("a[href]") ?: return@mapNotNull null
+			val title = link.attr("title").ifBlank { (div.selectFirst("div.media-body") ?: link).text() }.trim()
+			if (title.isEmpty() || !title.contains(query, ignoreCase = true)) return@mapNotNull null
 			val href = link.attrAsRelativeUrl("href")
 			Manga(
 				id = generateUid(href),
 				url = href,
 				publicUrl = href.toAbsoluteUrl(div.host ?: domain),
-				coverUrl = div.selectFirst("img")?.src(),
+				coverUrl = div.selectFirst("img")?.src()?.takeIf { it.isNotBlank() },
 				title = title,
 				altTitles = emptySet(),
 				rating = RATING_UNKNOWN,
@@ -69,7 +81,7 @@ internal class FuryoSociety(context: MangaLoaderContext) :
 				source = source,
 				contentRating = null,
 			)
-		}
+		}.distinctBy { it.url }
 	}
 
 	override suspend fun getDetails(manga: Manga): Manga = coroutineScope {
@@ -124,7 +136,11 @@ internal class FuryoSociety(context: MangaLoaderContext) :
 		}
 	}
 
-	private fun parseChapterDate(dateFormat: DateFormat, date: String?): Long {
+	// The site shows "Il y a 61 ans" for chapters without a real date: report those as unknown.
+	internal fun parseChapterDate(dateFormat: DateFormat, date: String?): Long =
+		parseChapterDateRaw(dateFormat, date).takeIf { it >= MIN_PLAUSIBLE_DATE } ?: 0L
+
+	private fun parseChapterDateRaw(dateFormat: DateFormat, date: String?): Long {
 		val d = date?.lowercase() ?: return 0
 		return when {
 
@@ -156,3 +172,6 @@ internal class FuryoSociety(context: MangaLoaderContext) :
 		}
 	}
 }
+
+// 1 January 1990 UTC: the site went online long after that.
+private const val MIN_PLAUSIBLE_DATE = 631152000000L
