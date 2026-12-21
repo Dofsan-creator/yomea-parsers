@@ -46,6 +46,28 @@ class AstralMangaPayloadTest {
     }
 
     @Test
+    fun acceptsOneBasedPagePositions() {
+        val payload = chapter()
+        val images = payload.getJSONArray("images")
+        for (index in 0 until images.length()) {
+            images.getJSONObject(index).put("orderId", index + 1)
+        }
+        val pages = parser.parseReaderPayload("test-chapter", payload, manga())
+        assertEquals((0..12).map { "https://example.org/page-$it.png" }, pages.map { it.url })
+    }
+
+    @Test
+    fun chapterTitleIgnoresMissingName() {
+        assertEquals("Chapitre 0", parser.chapterTitle("0", JSONObject().put("name", JSONObject.NULL)))
+        assertEquals("Chapitre 1", parser.chapterTitle("1", JSONObject()))
+        assertEquals("Chapitre 2", parser.chapterTitle("2", JSONObject().put("name", "  ")))
+        assertEquals(
+            "Chapitre 1 - Notre existence.",
+            parser.chapterTitle("1", JSONObject().put("name", "Notre existence.")),
+        )
+    }
+
+    @Test
     fun rejectsWrongChapterId() {
         assertThrows(IOException::class.java) {
             parser.parseReaderPayload(

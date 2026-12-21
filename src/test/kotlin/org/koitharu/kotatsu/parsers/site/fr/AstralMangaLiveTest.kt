@@ -88,7 +88,7 @@ class AstralMangaLiveTest {
             println("ASTRAL SEARCH_DRAGON=${search.size}")
             check(search.isNotEmpty())
 
-            for (query in listOf("Fading Vows", "Boukansha", "SSSuicide")) {
+            for (query in listOf("Fading Vows", "Boukansha", "SSSuicide", "Dice")) {
 
                 val results = parser.getList(
                     0, order,
@@ -117,6 +117,9 @@ class AstralMangaLiveTest {
                 check(manga.id == details.id)
                 check(chapters.isNotEmpty())
                 check(chapters.distinctBy { it.id }.size == chapters.size)
+                check(chapters.none { it.title.orEmpty().endsWith(" - null") }) {
+                    "Chapter title contains null: $query"
+                }
                 check(chapters.zipWithNext().all {
                     it.first.number <= it.second.number
                 })

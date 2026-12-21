@@ -332,16 +332,9 @@ internal class AstralManga(context: MangaLoaderContext) :
                 number.toString()
             }
 
-            val name = chapter.optString("name")
-                .takeIf { it.isNotBlank() }
-
             MangaChapter(
                 id = generateUid(id),
-                title = if (name == null) {
-                    "Chapitre $label"
-                } else {
-                    "Chapitre $label - $name"
-                },
+                title = chapterTitle(label, chapter),
                 number = number,
                 volume = 0,
                 url = url,
@@ -362,6 +355,16 @@ internal class AstralManga(context: MangaLoaderContext) :
             state = detailed.state ?: manga.state,
             chapters = chapters,
         )
+    }
+
+    // org.json returns the text "null" from optString for a JSON null, so check isNull first.
+    internal fun chapterTitle(label: String, chapter: JSONObject): String {
+        val name = if (chapter.isNull("name")) {
+            null
+        } else {
+            chapter.optString("name").trim().takeIf { it.isNotBlank() }
+        }
+        return if (name == null) "Chapitre $label" else "Chapitre $label - $name"
     }
 
     internal fun validateReaderPages(
@@ -416,7 +419,8 @@ internal class AstralManga(context: MangaLoaderContext) :
             )
         }.sortedBy { it.first }
 
-        if (pages.map { it.first } != pages.indices.toList()) {
+        val firstPosition = pages.first().first
+        if (firstPosition !in 0..1 || pages.indices.any { pages[it].first != firstPosition + it }) {
             throw IOException("Missing chapter pages")
         }
 
