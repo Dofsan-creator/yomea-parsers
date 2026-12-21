@@ -225,11 +225,11 @@ internal abstract class PizzaReaderParser(
 			chapters = chapters.mapJSONIndexed { i, j ->
 				val url = "/api" + j.getString("url").toRelativeUrl(domain)
 				val name = j.getStringOrNull("full_title")
-				val date = j.getStringOrNull("updated_at")
+				val date = chapterDate(j)
 				MangaChapter(
 					id = generateUid(url),
 					title = name,
-					number = i + 1f,
+					number = chapterNumber(j, i),
 					volume = 0,
 					url = url,
 					scanlator = null,
@@ -240,6 +240,11 @@ internal abstract class PizzaReaderParser(
 			},
 		)
 	}
+
+	/** Chapter number shown to the user; the position in the list unless a source knows better. */
+	protected open fun chapterNumber(chapter: JSONObject, index: Int): Float = index + 1f
+
+	protected open fun chapterDate(chapter: JSONObject): String? = chapter.getStringOrNull("updated_at")
 
 	override suspend fun getPages(chapter: MangaChapter): List<MangaPage> {
 		val fullUrl = chapter.url.toAbsoluteUrl(domain)
