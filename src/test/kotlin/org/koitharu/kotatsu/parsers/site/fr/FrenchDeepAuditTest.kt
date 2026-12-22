@@ -97,13 +97,13 @@ class FrenchDeepAuditTest {
 				.callTimeout(40, TimeUnit.SECONDS).cookieJar(InMemoryCookieJar())
 				.build()
 			lateinit var parser: org.koitharu.kotatsu.parsers.MangaParser
-			// As the application does: a request that names no page to come from comes from the home page
+			// As the application does: the agent of the phone and the home page as the referer, where none is named
 			val asApp = client.newBuilder().addInterceptor { chain ->
 				val request = chain.request()
-				chain.proceed(
-					if (request.header("Referer") != null) request else request.newBuilder()
-						.header("Referer", "https://${parser.domain}/").build(),
-				)
+				val named = request.newBuilder()
+				if (request.header("User-Agent") == null) named.header("User-Agent", ua)
+				if (request.header("Referer") == null) named.header("Referer", "https://${parser.domain}/")
+				chain.proceed(named.build())
 			}.build()
 			parser = ParsersBundleImpl.newParser(source, LiveContext(asApp, client.cookieJar))
 			var step = "catalogue"
