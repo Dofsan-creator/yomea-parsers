@@ -9,10 +9,13 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaChapter
 import org.koitharu.kotatsu.parsers.model.MangaListFilter
 import org.koitharu.kotatsu.parsers.model.MangaParserSource
+import org.koitharu.kotatsu.parsers.model.RATING_UNKNOWN
 import org.koitharu.kotatsu.parsers.model.SortOrder
+import org.koitharu.kotatsu.parsers.site.hotcomics.fr.TooMicsFr
 import org.koitharu.kotatsu.parsers.site.madara.fr.HentaiScantradVf
 import org.koitharu.kotatsu.parsers.site.mmrcms.fr.ScanVf
 
@@ -49,6 +52,26 @@ class FrenchReaderFallbackTest {
 			<img src="/a.jpg"></div></div></div>"""),
 		)
 		assertEquals(1, runBlocking { parser.getPages(chapter) }.size)
+	}
+
+	@Test
+	fun aToomicsSeriesIsAskedForFromItsOwnPage() {
+		val url = "https://toomics.com/fr/webtoon/episode/toon/5162"
+		val parser = TooMicsFr(PepperCarrotFrTest.Context(OkHttpClient.Builder().addInterceptor { chain ->
+			val html = if (chain.request().header("Referer") == url) {
+				"""<a class="js-episode-link" onclick="location.href='/fr/webtoon/detail/code/1/ep/1/toon/5162'"></a>"""
+			} else {
+				"<div id=\"load_image_0\"></div>"
+			}
+			Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+				.body(html.toResponseBody("text/html; charset=utf-8".toMediaType())).build()
+		}.build()))
+		val manga = Manga(
+			id = 1L, title = "T", altTitles = emptySet(), url = "/webtoon/episode/toon/5162", publicUrl = url,
+			rating = RATING_UNKNOWN, contentRating = null, coverUrl = null, tags = emptySet(), state = null,
+			authors = emptySet(), source = MangaParserSource.TOOMICSFR,
+		)
+		assertEquals(1, runBlocking { parser.getDetails(manga) }.chapters?.size)
 	}
 
 	@Test

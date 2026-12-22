@@ -218,7 +218,9 @@ internal class TooMicsFr(context: MangaLoaderContext) :
 
 	override suspend fun getDetails(manga: Manga): Manga {
 		val url = frenchUrl(manga.url)
-		val doc = webClient.httpGet(url).parseHtml()
+		// Reached from anywhere else on the site, a series opens on its first episode instead of the list of them.
+		// The application names the home page when a request names none
+		val doc = webClient.httpGet(url, okhttp3.Headers.headersOf("Referer", url)).parseHtml()
 		val links = doc.select("a.js-episode-link")
 		if (links.isEmpty()) {
 			return super.getDetails(manga.copy(url = url)).copy(url = manga.url, publicUrl = url)
