@@ -4,6 +4,7 @@ import org.jsoup.nodes.Document
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaSourceParser
 import org.koitharu.kotatsu.parsers.model.ContentType
+import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaChapter
 import org.koitharu.kotatsu.parsers.model.MangaParserSource
 import org.koitharu.kotatsu.parsers.site.madara.MadaraParser
@@ -17,6 +18,18 @@ internal class ToonFr(context: MangaLoaderContext) :
 	override val tagPrefix = "webtoon-genre/"
 	override val listUrl = "webtoon/"
 	override val datePattern = "MMM d"
+
+	override fun parseMangaList(doc: Document): List<Manga> = super.parseMangaList(doc).map { it.withSecureCover() }
+
+	override suspend fun getDetails(manga: Manga): Manga = super.getDetails(manga).withSecureCover()
+
+	/** The site still names some of its covers in http, which it serves in https as well. */
+	private fun Manga.withSecureCover(): Manga = copy(
+		coverUrl = coverUrl?.toSecure(),
+		largeCoverUrl = largeCoverUrl?.toSecure(),
+	)
+
+	private fun String.toSecure() = if (startsWith("http://$domain/")) "https" + removePrefix("http") else this
 
 	override suspend fun loadChapters(mangaUrl: String, document: Document): List<MangaChapter> {
 		val url = mangaUrl.toAbsoluteUrl(domain).removeSuffix('/') + "/ajax/chapters/"

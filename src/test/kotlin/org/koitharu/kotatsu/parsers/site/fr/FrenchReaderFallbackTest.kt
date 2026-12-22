@@ -17,6 +17,7 @@ import org.koitharu.kotatsu.parsers.model.RATING_UNKNOWN
 import org.koitharu.kotatsu.parsers.model.SortOrder
 import org.koitharu.kotatsu.parsers.site.hotcomics.fr.TooMicsFr
 import org.koitharu.kotatsu.parsers.site.madara.fr.HentaiScantradVf
+import org.koitharu.kotatsu.parsers.site.madara.fr.ToonFr
 import org.koitharu.kotatsu.parsers.site.mmrcms.fr.ScanVf
 
 class FrenchReaderFallbackTest {
@@ -72,6 +73,19 @@ class FrenchReaderFallbackTest {
 			authors = emptySet(), source = MangaParserSource.TOOMICSFR,
 		)
 		assertEquals(1, runBlocking { parser.getDetails(manga) }.chapters?.size)
+	}
+
+	@Test
+	fun toonFrCoversAreAskedForInHttps() {
+		val parser = ToonFr(context("""<div class="page-item-detail"><a href="https://toonfr.com/webtoon/a/">
+			<img src="http://toonfr.com/wp-content/a.jpg"></a><div class="item-summary"><h3>A</h3></div></div>
+			<div class="page-item-detail"><a href="https://toonfr.com/webtoon/b/">
+			<img src="http://elsewhere.example/b.jpg"></a><div class="item-summary"><h3>B</h3></div></div>"""))
+		val found = runBlocking { parser.getList(0, SortOrder.UPDATED, MangaListFilter.EMPTY) }
+		assertEquals(
+			listOf("https://toonfr.com/wp-content/a.jpg", "http://elsewhere.example/b.jpg"),
+			found.map { it.coverUrl },
+		)
 	}
 
 	@Test
