@@ -166,20 +166,11 @@ internal class ScantradUnion(context: MangaLoaderContext) :
 	}
 
 	override suspend fun getPages(chapter: MangaChapter): List<MangaPage> {
-		val fullUrl = chapter.url.toAbsoluteUrl(domain)
-		val doc = webClient.httpGet(fullUrl).parseHtml()
-		val root = doc.body().selectFirst("#webtoon")
-			?: throw ParseException("Root not found", fullUrl)
-		return root.select("img").map { img ->
-			val url = img.attrAsRelativeUrlOrNull("data-src") ?: img.attrAsRelativeUrlOrNull("src")
-			?: img.parseFailed("Image src not found")
-			MangaPage(
-				id = generateUid(url),
-				url = url,
-				preview = null,
-				source = source,
-			)
-		}
+		// The team reserves reading to its own site: chapters open with a "read this chapter on
+		// scantrad-union.com" banner and the images answer 403 outside its reader (host
+		// challenge cookie). Yomea does not take the images out of the reader: it opens the
+		// chapter on the site instead.
+		context.requestBrowserAction(this, chapter.url.toAbsoluteUrl(domain))
 	}
 
 	private suspend fun fetchAvailableTags(): Set<MangaTag> {
@@ -194,4 +185,5 @@ internal class ScantradUnion(context: MangaLoaderContext) :
 			)
 		}
 	}
+
 }
