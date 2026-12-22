@@ -34,7 +34,6 @@ public object ParsersBundleImpl : ParsersBundle {
 
 	private val retainedFrench = setOf(
 		"HENTAISCANTRADVF",
-		"SUSHISCANFR",
 		"TOOMICSFR",
 		"MANGAPLUSPARSER_FR",
 		"PEPPER_CARROT_FR",

@@ -22,7 +22,7 @@ Pour lever une suspension, documenter les droits, le catalogue, la recherche si 
 | Identifiant | Décision du mainteneur (audit) | État du registre |
 |---|---|---|
 | `HENTAISCANTRADVF` | Migration signalée | Suspendue pour validation |
-| `SUSHISCANFR` | En attente | Suspendue pour validation |
+| `SUSHISCANFR` | Retirée par le mainteneur le 22/12/2026 | Site en panne |
 | `TOOMICSFR` | À conserver | Suspendue pour validation |
 | `LINEWEBTOONS_FR` | À conserver | Bloquée |
 | `MANGAPLUSPARSER_FR` | À conserver | Suspendue pour validation |
