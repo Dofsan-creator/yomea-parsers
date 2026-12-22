@@ -295,7 +295,8 @@ class FrenchSourcesTest {
             null, 0, null, parser.source
         )
 
-        assertThrows(java.io.IOException::class.java) {
+        // Since the pages are read from the page the site renders, an incomplete reader is a page with no pages
+        assertThrows(org.koitharu.kotatsu.parsers.exception.ParseException::class.java) {
             runBlocking { parser.getPages(chapter) }
         }
     }
