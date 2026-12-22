@@ -1,8 +1,15 @@
 package org.koitharu.kotatsu.parsers.site.fr
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
 import okhttp3.CookieJar
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -22,6 +29,8 @@ import java.util.concurrent.TimeUnit
  * Opt-in live walk of the remaining French sources: catalogue (2 pages), search, details, chapters and dates,
  * pages of the newest chapter and the first/last page images. One summary line per source; details in
  * build/reports/yomea-deep-audit. Run with YOMEA_LIVE_DEEP_AUDIT=1 (optionally YOMEA_DEEP_IDS=A,B).
+ * Sources are walked several at once, each one a step at a time. With YOMEA_DEEP_ALL_PAGES=1 every page of the
+ * chapter is fetched, a few at a time, as a download does.
  */
 class FrenchDeepAuditTest {
 
@@ -65,17 +74,22 @@ class FrenchDeepAuditTest {
 		val ids = System.getenv("YOMEA_DEEP_IDS")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
 			?: defaultIds
 		val folder = File("build/reports/yomea-deep-audit").apply { mkdirs() }
-		val summary = StringBuilder()
+		val allPages = System.getenv("YOMEA_DEEP_ALL_PAGES") == "1"
+		val summaries = java.util.TreeMap<String, String>()
 		val details = StringBuilder()
-		fun log(s: String) {
-			println(s); details.appendLine(s)
-		}
+		val slots = Semaphore(PARALLEL_SOURCES)
 
-		for (id in ids) {
+		for (id in ids) launch(Dispatchers.IO) { slots.withPermit {
+			val own = StringBuilder()
+			val summary = StringBuilder()
+			fun log(s: String) {
+				own.appendLine(s)
+			}
 			log("\n===== $id =====")
 			val source = ParsersBundleImpl.sources.firstOrNull { it.name == id }
 			if (source == null) {
-				summary.appendLine("$id | NOT_IN_BUNDLE"); continue
+				synchronized(details) { summaries[id] = "$id | NOT_IN_BUNDLE\n" }
+				return@withPermit
 			}
 			val steps = linkedMapOf<String, String>()
 			val client = OkHttpClient.Builder()
@@ -85,7 +99,7 @@ class FrenchDeepAuditTest {
 			val parser = ParsersBundleImpl.newParser(source, LiveContext(client, client.cookieJar))
 			var step = "catalogue"
 			try {
-				withTimeout(180_000) {
+				withTimeout(480_000) {
 					steps["broken"] = source.isBroken.toString()
 					val sort = parser.availableSortOrders.first()
 					val first = parser.getList(0, sort, MangaListFilter())
@@ -125,16 +139,19 @@ class FrenchDeepAuditTest {
 					steps["pages"] = "'${chapter.title?.take(30)}' n=${pages.size}"
 					check(pages.isNotEmpty()) { "no pages" }
 					step = "images"
-					val probes = listOf(pages.first(), pages.last()).distinct().map { page ->
+					val images = (parser as? Interceptor)?.let { client.newBuilder().addInterceptor(it).build() } ?: client
+					val probes = (if (allPages) pages else listOf(pages.first(), pages.last()).distinct()).chunked(PARALLEL_PAGES).flatMap { part -> part.map { page -> async(Dispatchers.IO) {
 						val url = parser.getPageUrl(page)
 						val req = Request.Builder().url(url).headers(parser.getRequestHeaders())
 							.header("Referer", "https://${parser.domain}/").build()
-						client.newCall(req).execute().use { r ->
+						images.newCall(req).execute().use { r ->
 							val bytes = r.body.bytes()
 							"${r.code} ${imageKind(bytes)} ${bytes.size / 1024}KB"
 						}
-					}
-					steps["images"] = probes.joinToString(" / ")
+					} }.awaitAll() }
+					val good = probes.count { it.startsWith("200") && "NOT_IMAGE" !in it && "TOO_SHORT" !in it }
+					steps["fetched"] = "$good/${pages.size}"
+					steps["images"] = if (allPages && good == probes.size) probes.first() else probes.distinct().take(6).joinToString(" / ")
 				}
 				val ok = steps["images"]?.split(" / ")?.all { it.startsWith("200") && !it.contains("NOT_IMAGE") } == true
 				steps.forEach { (k, v) -> log("$k: $v") }
@@ -145,9 +162,17 @@ class FrenchDeepAuditTest {
 				summary.appendLine("$id | FAIL@$step ${e.javaClass.simpleName}: ${e.message?.take(100)} | " +
 					steps.entries.joinToString(" ; ") { "${it.key}=${it.value}" })
 			}
-			File(folder, "summary.txt").writeText(summary.toString())
-			File(folder, "details.txt").writeText(details.toString())
-		}
-		println("\n#### SUMMARY\n$summary")
+			synchronized(details) {
+				summaries[id] = summary.toString()
+				details.append(own)
+				File(folder, "summary.txt").writeText(summaries.values.joinToString(""))
+				File(folder, "details.txt").writeText(details.toString())
+			}
+		} }
+	}
+
+	private companion object {
+		const val PARALLEL_SOURCES = 8
+		const val PARALLEL_PAGES = 3
 	}
 }
