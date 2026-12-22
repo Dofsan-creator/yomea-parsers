@@ -43,6 +43,26 @@ internal class ScanMangaRecentUpdatesTest {
     )
 
     @Test
+    fun keepsThePictureOfEachRelease() {
+        val page = Jsoup.parse(
+            """
+            <div class="publi" datetime="300"><img src="https://static.scan-manga.com/img/manga/A_2_1.jpg">
+                <a class="l_manga" href="/1/A.html">A</a></div>
+            <div class="publi" datetime="200"><img src="https://static.scan-manga.com/img/lazy_m130x45.png"
+                data-original="https://static.scan-manga.com/img/manga/B_2_2.jpg">
+                <a class="l_manga" href="/2/B.html">B</a></div>
+            <div class="publi" datetime="100"><img src="https://example.org/ad.jpg">
+                <a class="l_manga" href="/3/C.html">C</a></div>
+            """.trimIndent(),
+            "https://m.scan-manga.com/"
+        )
+        assertEquals(
+            listOf("A_2_1.jpg", "B_2_2.jpg", null),
+            ScanMangaCatalogue().parseRecentUpdates(page).map { it.cover?.substringAfterLast('/') }
+        )
+    }
+
+    @Test
     fun sortsByLatestPublication() {
         val entries = ScanMangaCatalogue()
             .parseRecentUpdates(document())

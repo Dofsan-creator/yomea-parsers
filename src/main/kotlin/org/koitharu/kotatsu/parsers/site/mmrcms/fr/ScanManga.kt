@@ -117,7 +117,7 @@ internal class ScanManga(context: MangaLoaderContext) :
             publicUrl = entry.url.replace("https://www.scan-manga.com/", "https://m.scan-manga.com/"),
             rating = RATING_UNKNOWN,
             contentRating = null,
-            coverUrl = coverCache.get(generateUid(href)),
+            coverUrl = coverCache.get(generateUid(href)) ?: entry.cover,
             tags = demographicTags().filter {
                 it.key == entry.genre || it.key in entry.categories
             }.toSet(),
