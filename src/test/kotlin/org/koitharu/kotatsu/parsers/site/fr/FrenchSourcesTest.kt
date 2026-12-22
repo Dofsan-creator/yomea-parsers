@@ -562,13 +562,10 @@ class FrenchSourcesTest {
 			val source = requireNotNull(ParsersBundleImpl.findSource(id))
 			assertEquals(domain, ParsersBundleImpl.newParser(source, MangaLoaderContextMock).domain)
 			when (id) {
-                "EPSILONSCAN" -> {
+                // Retired: hidden, with their identifier kept for the libraries that have titles of theirs
+                "EPSILONSCAN", "EPSILONSOFT", "JAPSCANSFR" -> {
                     assertTrue(source.isBroken)
                     assertFalse(source in ParsersBundleImpl.sources)
-                }
-                "EPSILONSOFT" -> {
-                    assertFalse(source.isBroken)
-                    assertTrue(source in ParsersBundleImpl.sources)
                     assertEquals("fr", source.locale)
                 }
             }

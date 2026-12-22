@@ -36,10 +36,10 @@ Pour lever une suspension, documenter les droits, le catalogue, la recherche si 
 | `SCANMANGA` | Migration signalée | Bloquée |
 | `ASTRALMANGA` | À conserver | Bloquée |
 | `BENTOMANGA` | En attente | Bloquée |
-| `EPSILONSOFT` | À conserver | Bloquée |
-| `JAPSCANSFR` | Migration signalée | Bloquée |
+| `EPSILONSOFT` | Retirée par le mainteneur le 22/12/2026 | Pages chiffrées |
+| `JAPSCANSFR` | Retirée par le mainteneur le 22/12/2026 | Pages brouillées |
 | `LEGACY_SCANS` | En attente | Bloquée |
-| `NINEMANGA_FR` | À conserver | Bloquée |
+| `NINEMANGA_FR` | Retirée par le mainteneur le 22/12/2026 | Site en panne |
 | `POSEIDONSCANS` | Migration signalée | Bloquée |
 | `REVOLUTIONSCANTRAD` | Migration signalée | Bloquée |
 | `FMTEAM` | À conserver | Suspendue pour validation |

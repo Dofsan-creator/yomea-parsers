@@ -315,6 +315,7 @@ internal abstract class NineMangaParser(
         "it.niadd.com",
     )
 
+    @Broken("The site has been down since December 2026")
     @MangaSourceParser("NINEMANGA_FR", "NineManga Français", "fr")
     class Francais(context: MangaLoaderContext) : NineMangaParser(
         context,

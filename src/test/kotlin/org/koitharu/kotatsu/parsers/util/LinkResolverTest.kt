@@ -110,7 +110,6 @@ internal class LinkResolverTest {
 			"https://www.niadd.com/manga/example.html" to MangaParserSource.NINEMANGA_EN,
 			"https://es.niadd.com/manga/example.html" to MangaParserSource.NINEMANGA_ES,
 			"https://br.niadd.com/manga/example.html" to MangaParserSource.NINEMANGA_BR,
-			"https://fr.niadd.com/manga/example.html" to MangaParserSource.NINEMANGA_FR,
 		)
 		for ((url, expected) in cases) {
 			Assertions.assertEquals(expected, context.newLinkResolver(url).getSource(), url)
