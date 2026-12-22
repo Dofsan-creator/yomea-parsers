@@ -96,7 +96,16 @@ class FrenchDeepAuditTest {
 				.connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS)
 				.callTimeout(40, TimeUnit.SECONDS).cookieJar(InMemoryCookieJar())
 				.build()
-			val parser = ParsersBundleImpl.newParser(source, LiveContext(client, client.cookieJar))
+			lateinit var parser: org.koitharu.kotatsu.parsers.MangaParser
+			// As the application does: a request that names no page to come from comes from the home page
+			val asApp = client.newBuilder().addInterceptor { chain ->
+				val request = chain.request()
+				chain.proceed(
+					if (request.header("Referer") != null) request else request.newBuilder()
+						.header("Referer", "https://${parser.domain}/").build(),
+				)
+			}.build()
+			parser = ParsersBundleImpl.newParser(source, LiveContext(asApp, client.cookieJar))
 			var step = "catalogue"
 			try {
 				withTimeout(480_000) {
