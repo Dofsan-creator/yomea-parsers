@@ -75,11 +75,8 @@ internal abstract class MmrcmsParser(
 
 	override suspend fun getListPage(page: Int, order: SortOrder, filter: MangaListFilter): List<Manga> {
 
-		if (order == SortOrder.UPDATED) {
-			if (filter.query != null || filter.tags.isNotEmpty()) {
-				throw IllegalArgumentException("Sorting by update with filters is not supported by this source.")
-
-			}
+		// The latest releases take no filter: a search or a genre goes through the list, in the order of the names
+		if (order == SortOrder.UPDATED && filter.query.isNullOrEmpty() && filter.tags.isEmpty()) {
 			val url = buildString {
 				append("https://")
 				append(domain)
