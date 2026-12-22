@@ -10,8 +10,6 @@ import java.util.Locale
 internal class ScanMangaCatalogue {
 
     companion object {
-        private const val COVER_PREFIX = "https://static.scan-manga.com/img/manga/"
-
 
         private val accents = Regex("\\p{M}+")
 
@@ -35,8 +33,6 @@ internal class ScanMangaCatalogue {
         val genre: String,
         val status: String,
         val categories: Set<String> = emptySet(),
-        /** The picture shown with the latest releases: a small one, until the title is opened. */
-        val cover: String? = null,
     ) {
         val normalizedTitle: String = normalizeTitle(title)
     }
@@ -316,9 +312,6 @@ internal class ScanMangaCatalogue {
                 url = "https://www.scan-manga.com$path",
                 genre = genre,
                 status = "",
-                cover = row.selectFirst("img[src], img[data-original]")
-                    ?.let { it.attr("data-original").ifBlank { it.attr("src") } }
-                    ?.takeIf { it.startsWith(COVER_PREFIX) },
             )
 
             if (timestamp > (updates[id]?.first ?: 0L)) {
