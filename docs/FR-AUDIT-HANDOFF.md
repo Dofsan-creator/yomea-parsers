@@ -54,7 +54,7 @@ Pour lever une suspension, documenter les droits, le catalogue, la recherche si 
 | `MANGASORIGINES` | À conserver | Suspendue pour validation |
 | `MANGA_SCANTRAD` | À conserver | Suspendue pour validation |
 | `ONISAGA_FR` | À conserver | Suspendue pour validation |
-| `PANTHEONSCAN` | À conserver | Suspendue pour validation |
+| `PANTHEONSCAN` | À conserver | Validée sur émulateur le 22/12/2026, réintégrée |
 | `RAIJINSCANS` | À conserver | Suspendue pour validation |
 | `RIMUSCANS` | À conserver | Suspendue pour validation |
 | `SCANTRADUNION` | À conserver | Suspendue pour validation |
