@@ -13,3 +13,9 @@ CAPTCHA volontaire devant chaque chapitre.
 
 ## Décision attendue
 Garder le catalogue, lire via E2.
+
+## Chantier 0.2.8 — 22/12/2026
+- Parseur : si la lecture Madara ne trouve aucune image et que le corps du chapitre est la vérification anti-robot du site (`cf-turnstile` ou `mh_verify_turnstile`), le chapitre est ouvert sur le site (action navigateur). C'est le lecteur qui coche la case ; Yomea ne répond jamais au Turnstile.
+- Avec la 0.2.8, cette page s'affiche directement dans le lecteur (mode « page du site », E2).
+- Si le site sert de nouveau les images, la lecture Madara normale reprend sans changement.
+- Pas de téléchargement hors ligne tant que la vérification précède chaque chapitre.
