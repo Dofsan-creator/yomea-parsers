@@ -7,6 +7,7 @@ import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaSourceParser
 import org.koitharu.kotatsu.parsers.config.ConfigKey
 import org.koitharu.kotatsu.parsers.core.PagedMangaParser
+import org.koitharu.kotatsu.parsers.exception.ParseException
 import org.koitharu.kotatsu.parsers.model.*
 import org.koitharu.kotatsu.parsers.util.*
 import java.util.*
@@ -65,6 +66,7 @@ override val availableSortOrders: Set<SortOrder> =
 
 override fun getRequestHeaders(): Headers = Headers.Builder()
 		.add("Accept-Language", "fr")
+		.add("Referer", "https://$domain/")
 		.build()
 
 	override suspend fun getListPage(page: Int, order: SortOrder, filter: MangaListFilter): List<Manga> {
@@ -244,31 +246,55 @@ val doc = webClient.httpGet(url).parseHtml()
 
 	override suspend fun getPages(chapter: MangaChapter): List<MangaPage> {
 		val fullUrl = chapter.url.toAbsoluteUrl(domain)
-		val doc = webClient.httpGet(fullUrl).parseHtml()
-		val chapterSlug = Regex("""var chapter_slug = "([^"]*)";""").find(doc.toString())?.groupValues?.get(1)
-		val mangaSlug = Regex("""var oeuvre_slug = "([^"]*)";""").find(doc.toString())?.groupValues?.get(1)
-		val cdn = Regex("""var chapter_server = "([^"]*)";""").find(doc.toString())?.groupValues?.get(1)
-		if (chapterSlug.isNullOrBlank() ||
-            mangaSlug.isNullOrBlank() ||
-            cdn.isNullOrBlank()
-        ) {
-            throw java.io.IOException(
-                "MangaKawaii: reader metadata unavailable"
-            )
-        }
-
-        val cdnDomain = cdn + domain.removePrefix("www")
-		return Regex(""""page_image":"([^"]*)"""").findAll(doc.toString()).asIterable().map {
-			val url =
-				"https://" + cdnDomain + "/uploads/manga/" + mangaSlug + "/chapters_fr/" + chapterSlug + "/" + it.groupValues[1]
-			MangaPage(
-				id = generateUid(url),
-				url = url,
-				preview = null,
-				source = source,
-			)
-		}
+		// The reader page answers 403 to plain HTTP clients since December 2026. Try the
+		// historical script variables first, then let the site render the chapter in the
+		// WebView and take the page addresses exactly as the site wrote them.
+		val doc = runCatching { webClient.httpGet(fullUrl).parseHtml() }.getOrNull()
+		val pages = doc?.let { scriptPages(it.toString()) }?.takeIf { it.isNotEmpty() } ?: renderedPages(fullUrl)
+		// The image CDN can refuse every client outside a browser (403 from Cloudflare). Yomea
+		// does not imitate a browser to get past it: the chapter is then read on the site.
+		if (isRefusedOutsideBrowser(pages.first().url)) context.requestBrowserAction(this, fullUrl)
+		return pages
 	}
+
+	private suspend fun isRefusedOutsideBrowser(imageUrl: String): Boolean = try {
+		webClient.httpGet(imageUrl).close()
+		false
+	} catch (e: java.io.IOException) {
+		isBrowserOnlyRefusal(e)
+	}
+
+	private fun scriptPages(html: String): List<MangaPage>? {
+		val chapterSlug = Regex("""var chapter_slug = "([^"]*)";""").find(html)?.groupValues?.get(1)
+		val mangaSlug = Regex("""var oeuvre_slug = "([^"]*)";""").find(html)?.groupValues?.get(1)
+		val cdn = Regex("""var chapter_server = "([^"]*)";""").find(html)?.groupValues?.get(1)
+		if (chapterSlug.isNullOrBlank() || mangaSlug.isNullOrBlank() || cdn.isNullOrBlank()) return null
+		val cdnDomain = cdn + domain.removePrefix("www")
+		return Regex(""""page_image":"([^"]*)"""").findAll(html).map {
+			"https://" + cdnDomain + "/uploads/manga/" + mangaSlug + "/chapters_fr/" + chapterSlug + "/" + it.groupValues[1]
+		}.toPage().ifEmpty { null }
+	}
+
+	private suspend fun renderedPages(url: String): List<MangaPage> {
+		val raw = context.evaluateJs(url, READER_SCRIPT, READER_TIMEOUT_MS)?.let(::decodeJsString)
+			?: throw ParseException("MangaKawaii: the chapter was not rendered in time", url)
+		if (raw == CLOUDFLARE) context.requestCloudflareVerification(this, url)
+		val pages = parseRenderedPages(raw)
+		if (pages.isEmpty()) throw ParseException("MangaKawaii: no page found in the chapter", url)
+		return pages
+	}
+
+	internal fun parseRenderedPages(raw: String): List<MangaPage> {
+		val array = runCatching { org.json.JSONArray(raw) }.getOrNull() ?: return emptyList()
+		return (0 until array.length()).asSequence()
+			.map { array.optString(it).trim() }
+			.filter { it.startsWith("https://") && CHAPTER_IMAGE.containsMatchIn(it) }
+			.toPage()
+	}
+
+	private fun Sequence<String>.toPage(): List<MangaPage> = distinct().map { url ->
+		MangaPage(id = generateUid(url), url = url, preview = null, source = source)
+	}.toList()
 
 	private suspend fun fetchAvailableTags(): Set<MangaTag> {
         val doc = webClient.httpGet(
@@ -310,4 +336,47 @@ val doc = webClient.httpGet(url).parseHtml()
             "MangaKawaii: genre metadata unavailable"
         )
     }
+
+	internal companion object {
+
+		private const val CLOUDFLARE = "YOMEA_CF"
+		private const val READER_TIMEOUT_MS = 60_000L
+		private val CHAPTER_IMAGE = Regex("""/chapters_fr/""")
+
+		/**
+		 * A 403, or the app's Cloudflare "blocked" error (the app turns Cloudflare 403 pages into
+		 * its own exception before the parser sees the status), means the server refuses clients
+		 * that are not browsers. Other failures (network, timeouts) are not treated as a refusal.
+		 */
+		internal fun isBrowserOnlyRefusal(e: Throwable): Boolean =
+			(e is org.jsoup.HttpStatusException && e.statusCode == 403) ||
+				e.message?.contains("cloudflare", ignoreCase = true) == true
+
+		/** Decodes the JSON string literal returned by WebView.evaluateJavascript. */
+		internal fun decodeJsString(raw: String): String? {
+			val trimmed = raw.trim()
+			if (trimmed.isEmpty() || trimmed == "null" || trimmed == "undefined") return null
+			if (!trimmed.startsWith("\"")) return trimmed
+			return runCatching { org.json.JSONArray("[$trimmed]").optString(0) }.getOrNull()?.takeIf { it.isNotBlank() }
+		}
+
+		/**
+		 * Runs in the page the site rendered itself. It never answers a challenge: a Cloudflare
+		 * page is reported as YOMEA_CF and handed to the user. It only reads image addresses
+		 * already present in the DOM, in reading order, and waits while the reader is empty.
+		 */
+		internal val READER_SCRIPT = """
+			(() => {
+				const title = document.title || '';
+				if (document.querySelector('iframe[src*="challenges.cloudflare.com"], .cf-turnstile, #challenge-error-title, form[action*="__cf_chl"]') ||
+					/just a moment|un instant|checking your browser|attention required/i.test(title)) return 'YOMEA_CF';
+				const urls = [...document.querySelectorAll('img')]
+					.map(i => i.getAttribute('src') || i.getAttribute('data-src') || '')
+					.filter(u => /\/chapters_fr\//.test(u))
+					.map(u => new URL(u, location.href).href);
+				const unique = [...new Set(urls)];
+				return unique.length ? JSON.stringify(unique) : null;
+			})()
+		""".trimIndent()
+	}
 }
