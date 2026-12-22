@@ -61,6 +61,7 @@ public object ParsersBundleImpl : ParsersBundle {
 		"MANGASORIGINES",
 		"MANGA_SCANTRAD",
 		"ONISAGA_FR",
+		"PANTHEONSCAN",
 		"RAIJINSCANS",
 		"RIMUSCANS",
 		"SCANTRADUNION",
