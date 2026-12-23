@@ -157,6 +157,7 @@ internal abstract class OniSagaParser(
 		val series = document.select("script[type='application/ld+json']").firstNotNullOfOrNull { script ->
 			runCatching { JSONObject(script.data()) }.getOrNull()?.takeIf { it.optString("@type") == "ComicSeries" }
 		}
+		val cover = document.selectFirst("img[src*='/api/covers/']")?.attr("src")?.nullIfEmpty()?.toAbsoluteUrl(domain)
 		val chapters = LinkedHashMap<String, MangaChapter>()
 		val visited = hashSetOf(first)
 		while (true) {
@@ -174,8 +175,9 @@ internal abstract class OniSagaParser(
 			title = series?.optString("name")?.nullIfEmpty() ?: manga.title,
 			altTitles = series?.optJSONArray("alternateName").strings(),
 			description = series?.optString("description")?.nullIfEmpty() ?: manga.description,
-			largeCoverUrl = series?.optString("image")?.nullIfEmpty() ?: manga.largeCoverUrl,
-			coverUrl = manga.coverUrl ?: series?.optString("image")?.nullIfEmpty(),
+			// The "image" the page declares answers 404 for some titles; the cover it shows does not
+			largeCoverUrl = null,
+			coverUrl = manga.coverUrl ?: cover ?: series?.optString("image")?.nullIfEmpty(),
 			authors = series?.let { it.optJSONArray("author").names() + it.optJSONArray("creator").names() }.orEmpty(),
 			tags = series?.optJSONArray("genre").strings().mapTo(linkedSetOf()) {
 				MangaTag(key = it.toGenreKey(), title = it, source = source)
