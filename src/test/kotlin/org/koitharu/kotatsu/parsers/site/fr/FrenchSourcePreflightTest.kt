@@ -20,23 +20,26 @@ class FrenchSourcePreflightTest {
         val failures = mutableListOf<String>()
         for (source in ParsersBundleImpl.sources.filter { it.locale == "fr" }.sortedBy { it.name }) {
             val requests = java.util.concurrent.CopyOnWriteArrayList<okhttp3.HttpUrl>()
+            // Pages a source reads through the WebView (MangaFire) are a route too, held to the same HTTPS rule.
+            val rendered = java.util.concurrent.CopyOnWriteArrayList<okhttp3.HttpUrl>()
             val ctx = PepperCarrotFrTest.Context(OkHttpClient.Builder().addInterceptor { chain ->
                 requests.add(chain.request().url)
                 throw java.io.IOException("Offline catalogue probe")
-            }.build())
+            }.build(), onRenderedPage = { url -> url.toHttpUrlOrNull()?.let(rendered::add) })
             val parser = ParsersBundleImpl.newParser(source, ctx)
             val result = runCatching {
                 parser.getList(0, parser.availableSortOrders.first(), org.koitharu.kotatsu.parsers.model.MangaListFilter())
             }
-            val first = requests.firstOrNull()
+            val first = requests.firstOrNull() ?: rendered.firstOrNull()
             val outcome = when {
-                first != null && requests.all { it.isHttps } -> "HTTPS_REQUEST"
-                first != null -> "INSECURE_REQUEST"
+                first != null && !(requests + rendered).all { it.isHttps } -> "INSECURE_REQUEST"
+                requests.isNotEmpty() -> "HTTPS_REQUEST"
+                rendered.isNotEmpty() -> "HTTPS_RENDERED_PAGE"
                 result.getOrNull()?.isNotEmpty() == true -> "LOCAL_CATALOGUE"
                 else -> "NO_ROUTE_" + (result.exceptionOrNull()?.javaClass?.simpleName ?: "EMPTY")
             }
             rows += listOf(source.name, first?.host.orEmpty(), outcome).joinToString(",")
-            if (outcome != "HTTPS_REQUEST" && outcome != "LOCAL_CATALOGUE") failures += source.name + "=" + outcome
+            if (outcome !in setOf("HTTPS_REQUEST", "HTTPS_RENDERED_PAGE", "LOCAL_CATALOGUE")) failures += source.name + "=" + outcome
         }
         val file = File("build/reports/yomea-sources/french-catalogue-routes.csv")
         file.parentFile.mkdirs()

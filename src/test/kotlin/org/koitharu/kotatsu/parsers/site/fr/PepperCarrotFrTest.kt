@@ -179,14 +179,20 @@ class PepperCarrotFrTest {
 		}
 	}
 
-	internal class Context(override val httpClient: OkHttpClient) : MangaLoaderContext() {
+	internal class Context @JvmOverloads constructor(
+		override val httpClient: OkHttpClient,
+		private val onRenderedPage: (String) -> Unit = {},
+	) : MangaLoaderContext() {
 		override val parsers get() = org.koitharu.kotatsu.parsers.core.ParsersBundleImpl
 		override val cookieJar = CookieJar.NO_COOKIES
 		override fun getConfig(source: MangaSource) = SourceConfigMock()
 		override fun getDefaultUserAgent() = "Yomea/0.1.1"
 		@Deprecated("Test")
 		override suspend fun evaluateJs(script: String): String? = null
-		override suspend fun evaluateJs(baseUrl: String, script: String, timeout: Long): String? = null
+		override suspend fun evaluateJs(baseUrl: String, script: String, timeout: Long): String? {
+			onRenderedPage(baseUrl)
+			return null
+		}
 		override fun redrawImageResponse(response: Response, redraw: (Bitmap) -> Bitmap) = response
 		override fun createBitmap(width: Int, height: Int): Bitmap = error("Unexpected bitmap")
 	}
